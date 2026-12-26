@@ -217,6 +217,9 @@ export const OverviewPage: FC<{
                   <p class="mb-1">
                     <span class="badge text-bg-secondary me-1">{squadron.squadron}</span>
                     [{squadron.clan_tag}] {squadron.clan_name}
+                    {squadron.open ? (
+                      <span class="badge text-bg-warning ms-1">open</span>
+                    ) : null}
                   </p>
                 ))}
                 <p class="mb-1">
@@ -650,6 +653,7 @@ export const WarThunderPage: FC<{
                 <thead>
                   <tr>
                     <th scope="col">Squadron</th>
+                    <th scope="col">Access</th>
                     <th scope="col">Clan</th>
                     <th scope="col">Tag</th>
                     <th scope="col">Members</th>
@@ -665,6 +669,13 @@ export const WarThunderPage: FC<{
                       <td>
                         <code>{squadron.squadron}</code>
                       </td>
+                      <td>
+                        {squadron.open ? (
+                          <span class="badge text-bg-warning">open</span>
+                        ) : (
+                          <span class="text-muted">closed</span>
+                        )}
+                      </td>
                       <td>{squadron.clan_name}</td>
                       <td>{squadron.clan_tag}</td>
                       <td>{squadron.member_count}</td>
@@ -679,6 +690,10 @@ export const WarThunderPage: FC<{
             </div>
             <p class="mb-0 small text-muted mt-2">
               Fetched at {formatTimestamp(props.snapshot.data.meta.fetched_at)}
+            </p>
+            <p class="mb-0 small text-muted mt-1">
+              Open-squadron accounts are filtered during member-core import unless matched to a
+              member, already known, or allowlisted.
             </p>
           </div>
         </div>

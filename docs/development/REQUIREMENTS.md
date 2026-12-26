@@ -64,7 +64,7 @@ The system must eventually:
 - **War Thunder Section:**
   - Section membership (derived from squadron membership events).
   - Game account names and previous nickname history.
-  - Squadron membership events (7BOW, 7BOWs, 7BOWr).
+  - Squadron membership events (7BOW, 7BOWs, 7BOWr). `7BOWs` is an open squadron that anyone can join; unmatched non-members observed there must be excluded from the member database.
   - Account relation (main, alt, utility, borrowed; utility is used for officer-maintained secondary squadrons).
   - No separate War Thunder rank catalog (War Thunder uses the core ranks).
 - **Arma 3 Section:**

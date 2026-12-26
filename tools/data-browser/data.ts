@@ -97,6 +97,7 @@ export interface DiscordRoster {
 
 export interface WarthunderSquadronMeta {
   squadron: string
+  open: boolean
   clan_url: string
   clan_name: string
   clan_tag: string
@@ -200,6 +201,14 @@ function requiredNumber(record: Record<string, unknown>, key: string, label: str
   return value
 }
 
+function requiredBoolean(record: Record<string, unknown>, key: string, label: string): boolean {
+  const value = record[key]
+  if (typeof value !== 'boolean') {
+    throw new Error(`${label}.${key} must be a boolean.`)
+  }
+  return value
+}
+
 function requiredStringArray(
   record: Record<string, unknown>,
   key: string,
@@ -284,6 +293,7 @@ function parseWarthunderSnapshot(raw: unknown): WarthunderSnapshot {
     const squadron = expectRecord(entry, label)
     return {
       squadron: requiredString(squadron, 'squadron', label),
+      open: requiredBoolean(squadron, 'open', label),
       clan_url: requiredString(squadron, 'clan_url', label),
       clan_name: requiredString(squadron, 'clan_name', label),
       clan_tag: requiredString(squadron, 'clan_tag', label),

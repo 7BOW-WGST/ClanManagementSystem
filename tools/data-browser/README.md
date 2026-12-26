@@ -23,7 +23,7 @@ The browser reads these files directly on each request and never creates or modi
 
 - `tools/member-core/output/members.sqlite` — consolidated members, Discord accounts, War Thunder accounts, and nickname events.
 - `tools/discord-parser/output/discord-members.json` — latest Discord roster snapshot.
-- `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW and the 7BOWr reserve squadron.
+- `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW, the open 7BOWs squadron, and the 7BOWr reserve squadron.
 
 Source files are produced by the existing tools:
 

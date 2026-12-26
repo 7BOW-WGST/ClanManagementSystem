@@ -1,11 +1,12 @@
 import { isAbsolute, resolve } from 'node:path'
 
 export type LookupProvider = 'thunderapi' | 'companion'
-export type WtSquadronCode = '7BOW' | '7BOWr'
+export type WtSquadronCode = '7BOW' | '7BOWs' | '7BOWr'
 
 export interface WtSquadronTarget {
   code: WtSquadronCode
   clanUrl: string
+  open: boolean
 }
 
 export interface WtConfig {
@@ -84,17 +85,31 @@ function localPath(value: string | undefined, fallback: string): string {
   return isAbsolute(path) ? path : resolve(toolDir, path)
 }
 
-const SQUADRON_CLAN_URLS: Record<WtSquadronCode, string> = {
-  '7BOW': 'https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza',
-  '7BOWr': 'https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rezerwowy',
+const SQUADRON_DEFINITIONS: Record<
+  WtSquadronCode,
+  { clanUrl: string; open: boolean }
+> = {
+  '7BOW': {
+    clanUrl: 'https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza',
+    open: false,
+  },
+  '7BOWs': {
+    clanUrl:
+      'https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rozszerzony',
+    open: true,
+  },
+  '7BOWr': {
+    clanUrl: 'https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rezerwowy',
+    open: false,
+  },
 }
 
 function isSquadronCode(value: string): value is WtSquadronCode {
-  return value === '7BOW' || value === '7BOWr'
+  return value === '7BOW' || value === '7BOWs' || value === '7BOWr'
 }
 
 function resolveSquadrons(value: string | undefined): WtSquadronTarget[] {
-  const raw = value?.trim() || '7BOW,7BOWr'
+  const raw = value?.trim() || '7BOW,7BOWs,7BOWr'
   const codes: WtSquadronCode[] = []
 
   for (const entry of raw.split(',')) {
@@ -104,7 +119,7 @@ function resolveSquadrons(value: string | undefined): WtSquadronTarget[] {
     }
     if (!isSquadronCode(code)) {
       throw new Error(
-        `WT_SQUADRONS must be a comma-separated list of 7BOW and 7BOWr (got "${raw}").`,
+        `WT_SQUADRONS must be a comma-separated list of 7BOW, 7BOWs, and 7BOWr (got "${raw}").`,
       )
     }
     if (!codes.includes(code)) {
@@ -113,12 +128,13 @@ function resolveSquadrons(value: string | undefined): WtSquadronTarget[] {
   }
 
   if (codes.length === 0) {
-    throw new Error('WT_SQUADRONS must select at least one of 7BOW and 7BOWr.')
+    throw new Error('WT_SQUADRONS must select at least one of 7BOW, 7BOWs, and 7BOWr.')
   }
 
   return codes.map((code) => ({
     code,
-    clanUrl: SQUADRON_CLAN_URLS[code],
+    clanUrl: SQUADRON_DEFINITIONS[code].clanUrl,
+    open: SQUADRON_DEFINITIONS[code].open,
   }))
 }
 

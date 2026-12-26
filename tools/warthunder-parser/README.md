@@ -1,6 +1,6 @@
 # War Thunder Roster Harvester
 
-A standalone Bun tool that scrapes the 7BOW and 7BOWr reserve squadron pages and resolves War Thunder account IDs through ThunderAPI's user-search endpoint.
+A standalone Bun tool that scrapes the 7BOW, 7BOWs, and 7BOWr squadron pages and resolves War Thunder account IDs through ThunderAPI's user-search endpoint.
 
 It does **not** use the replay page and does not require a Gaijin login.
 
@@ -41,12 +41,14 @@ The probe makes one request with an 8-second timeout and exits with code 0 only 
 ## Squadrons
 
 ```dotenv
-WT_SQUADRONS=7BOW,7BOWr
+WT_SQUADRONS=7BOW,7BOWs,7BOWr
 ```
 
 - `7BOW` — `7 Brygada Obrony Wybrzeza`
+- `7BOWs` — `7BOW - Dywizjon Rozszerzony` (open squadron; anyone may join)
 - `7BOWr` — `7BOW - Dywizjon Rezerwowy` (reserve squadron for inactive members)
-- Set `WT_SQUADRONS=7BOWr` to harvest only the reserve squadron.
+- Set `WT_SQUADRONS=7BOWr` to harvest only the reserve squadron, or `WT_SQUADRONS=7BOWs` for only the open squadron.
+- Output metadata marks each squadron with `open: true | false`. Member-core uses this flag to exclude unmatched non-members from open squadrons during import.
 - `--limit <n>` applies per squadron.
 - Accounts are cached under `(squadron, username)` and deduplicated by `wt_id` if the same account appears in both rosters; the first configured squadron wins.
 
@@ -102,6 +104,7 @@ Use `--roster-only` when the lookup API is unavailable: it still fetches and cac
     "squadrons": [
       {
         "squadron": "7BOW",
+        "open": false,
         "clan_url": "https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza",
         "clan_name": "7 Brygada Obrony Wybrzeza",
         "clan_tag": "┾7BOW┿",
@@ -111,7 +114,19 @@ Use `--roster-only` when the lookup API is unavailable: it still fetches and cac
         "unresolved_count": 0
       },
       {
+        "squadron": "7BOWs",
+        "open": true,
+        "clan_url": "https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rozszerzony",
+        "clan_name": "7BOW - Dywizjon Rozszerzony",
+        "clan_tag": "=7BOWs=",
+        "member_count": 64,
+        "processed_count": 64,
+        "resolved_count": 64,
+        "unresolved_count": 0
+      },
+      {
         "squadron": "7BOWr",
+        "open": false,
         "clan_url": "https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rezerwowy",
         "clan_name": "7BOW - Dywizjon Rezerwowy",
         "clan_tag": "=7BOWr=",
@@ -121,9 +136,9 @@ Use `--roster-only` when the lookup API is unavailable: it still fetches and cac
         "unresolved_count": 0
       }
     ],
-    "member_count": 135,
-    "processed_count": 135,
-    "resolved_count": 135,
+    "member_count": 199,
+    "processed_count": 199,
+    "resolved_count": 199,
     "unresolved_count": 0
   },
   "accounts": [
@@ -171,7 +186,7 @@ cd ..\member-core
 bun run import-warthunder-accounts
 ```
 
-The member-core importer links accounts to existing members by exact/case-insensitive nickname and Discord names, and leaves unmatched accounts with `member_id NULL`.
+The member-core importer links accounts to existing members by exact/case-insensitive nickname and Discord names. For closed squadrons it leaves unmatched accounts with `member_id NULL`; for open squadrons it skips unmatched non-members unless they are already known or allowlisted in `input/warthunder-links.csv`.
 
 ## Validation
 

@@ -99,7 +99,9 @@ bun run import-warthunder-accounts
 Default input: `../warthunder-parser/output/warthunder-accounts.json`.
 
 - Accounts are matched by exact WT username against `members.nickname`, then case-insensitive matches, then `discord_accounts` names.
-- Unmatched or ambiguous accounts keep `member_id NULL`; the CLI lists them for manual resolution.
+- Closed-squadron accounts that are unmatched or ambiguous keep `member_id NULL`; the CLI lists them for manual resolution.
+- Open-squadron accounts (`open: true` in harvest metadata, currently `7BOWs`) are filtered: unmatched non-members are skipped and reported as `filtered` instead of being written.
+- An open-squadron account is kept when it is already in `warthunder_accounts`, matches a member, or its `wt_id` appears in `input/warthunder-links.csv` as an allowlist entry.
 - Existing non-null `member_id` and `ownership_type` values are preserved on re-import.
 - New accounts default to `ownership_type = 'main'`.
 - Updates refresh `username`, `squadron`, `squadron_role`, and `squadron_joined_at`.
@@ -137,6 +139,8 @@ bun run import-warthunder-links
 - No-op rows are skipped.
 - Multiple `main` accounts for one member produce warnings but are not blocked.
 - Existing manual values survive future `import-warthunder-accounts` runs.
+- The same CSV is read as an open-squadron allowlist: adding a row with `wt_id` and a blank `member_id`/`ownership_type` lets an unmatched open-squadron account be imported for later linking.
+- `import-warthunder-accounts` accepts `--links <path>` to use a different allowlist CSV.
 - `prefill-warthunder-links` refuses to overwrite a populated CSV unless `--force` is passed.
 
 ## Schema Conventions

@@ -169,6 +169,7 @@ export function writeWarthunderJson(path: string): void {
       squadrons: [
         {
           squadron: '7BOW',
+          open: false,
           clan_url: 'https://warthunder.com/en/community/claninfo/Test',
           clan_name: 'Test Squadron',
           clan_tag: 'TEST',
@@ -178,7 +179,19 @@ export function writeWarthunderJson(path: string): void {
           unresolved_count: 1,
         },
         {
+          squadron: '7BOWs',
+          open: true,
+          clan_url: 'https://warthunder.com/en/community/claninfo/TestOpen',
+          clan_name: 'Test Open',
+          clan_tag: '=TESTO=',
+          member_count: 0,
+          processed_count: 0,
+          resolved_count: 0,
+          unresolved_count: 0,
+        },
+        {
           squadron: '7BOWr',
+          open: false,
           clan_url: 'https://warthunder.com/en/community/claninfo/TestReserve',
           clan_name: 'Test Reserve',
           clan_tag: '=TESTR=',

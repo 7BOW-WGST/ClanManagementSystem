@@ -119,10 +119,17 @@ describe('loading snapshot files', () => {
     expect(warthunder.meta.fetched_at).toBe('2026-10-28T12:00:00.000Z')
     expect(warthunder.meta.squadrons.map((squadron) => squadron.squadron)).toEqual([
       '7BOW',
+      '7BOWs',
       '7BOWr',
     ])
+    expect(warthunder.meta.squadrons.map((squadron) => squadron.open)).toEqual([
+      false,
+      true,
+      false,
+    ])
     expect(warthunder.meta.squadrons[0]?.clan_name).toBe('Test Squadron')
-    expect(warthunder.meta.squadrons[1]?.clan_name).toBe('Test Reserve')
+    expect(warthunder.meta.squadrons[1]?.clan_name).toBe('Test Open')
+    expect(warthunder.meta.squadrons[2]?.clan_name).toBe('Test Reserve')
     expect(warthunder.meta.resolved_count).toBe(2)
     expect(warthunder.accounts).toHaveLength(2)
     expect(warthunder.accounts[1]?.squadron).toBe('7BOWr')
@@ -190,6 +197,7 @@ describe('missing and invalid sources', () => {
           squadrons: [
             {
               squadron: '7BOW',
+              open: false,
               clan_url: 'https://example.test/clan',
               clan_name: 'Test Squadron',
               clan_tag: 'TEST',

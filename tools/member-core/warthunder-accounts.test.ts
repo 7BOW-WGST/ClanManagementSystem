@@ -144,11 +144,13 @@ describe('importWarthunderAccounts', () => {
         linked: 3,
         unlinked: 2,
         ambiguous: 1,
+        filtered: 0,
         dryRun: false,
         unlinkedAccounts: [
           { wt_id: '104', username: 'Dup', reason: 'ambiguous' },
           { wt_id: '105', username: 'Nobody', reason: 'no_match' },
         ],
+        filteredAccounts: [],
       })
 
       expect(rows(db)).toEqual([
@@ -199,6 +201,80 @@ describe('importWarthunderAccounts', () => {
         },
       ])
       expect(db.query<Record<string, unknown>, []>('PRAGMA foreign_key_check').all()).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('filters unmatched open-squadron accounts unless matched or allowlisted', () => {
+    const db = openMemberDatabase(':memory:')
+    try {
+      addMember(db, 1, 'Alpha')
+
+      const result = importWarthunderAccounts(
+        db,
+        {
+          meta: {
+            squadrons: [{ squadron: '7BOWs', open: true }],
+          },
+          accounts: [
+            { ...account('201', 'Alpha'), squadron: '7BOWs' },
+            { ...account('202', 'RandomJoiner'), squadron: '7BOWs' },
+            { ...account('203', 'KnownOutsider'), squadron: '7BOWs' },
+          ],
+        },
+        { dryRun: false, allowlist: new Set(['203']) },
+      )
+
+      expect(result).toEqual({
+        processed: 3,
+        inserted: 2,
+        updated: 0,
+        linked: 1,
+        unlinked: 1,
+        ambiguous: 0,
+        filtered: 1,
+        dryRun: false,
+        unlinkedAccounts: [
+          { wt_id: '203', username: 'KnownOutsider', reason: 'no_match' },
+        ],
+        filteredAccounts: [
+          { wt_id: '202', username: 'RandomJoiner', squadron: '7BOWs', reason: 'no_match' },
+        ],
+      })
+
+      expect(rows(db).map((row) => [row.wt_id, row.member_id])).toEqual([
+        ['201', 1],
+        ['203', null],
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('keeps existing open-squadron accounts even when unmatched', () => {
+    const db = openMemberDatabase(':memory:')
+    try {
+      importWarthunderAccounts(
+        db,
+        { accounts: [{ ...account('301', 'Existing'), squadron: '7BOWs' }] },
+        { dryRun: false },
+      )
+
+      const result = importWarthunderAccounts(
+        db,
+        {
+          meta: { squadrons: [{ squadron: '7BOWs', open: true }] },
+          accounts: [
+            { ...account('301', 'Existing'), squadron: '7BOWs', squadron_role: 'Officer' },
+          ],
+        },
+        { dryRun: false },
+      )
+
+      expect(result.updated).toBe(1)
+      expect(result.filtered).toBe(0)
+      expect(rows(db)[0]?.squadron_role).toBe('Officer')
     } finally {
       db.close()
     }
@@ -256,18 +332,26 @@ describe('importWarthunderAccounts', () => {
     }
   })
 
-  test('dry run validates without writing', () => {
+  test('dry run validates and filters without writing', () => {
     const db = openMemberDatabase(':memory:')
     try {
       addMember(db, 1, 'Alpha')
       const result = importWarthunderAccounts(
         db,
-        { accounts: [account('101', 'Alpha')] },
+        {
+          meta: { squadrons: [{ squadron: '7BOWs', open: true }] },
+          accounts: [
+            { ...account('101', 'Alpha'), squadron: '7BOWs' },
+            { ...account('102', 'RandomJoiner'), squadron: '7BOWs' },
+          ],
+        },
         { dryRun: true },
       )
 
-      expect(result.processed).toBe(1)
+      expect(result.processed).toBe(2)
       expect(result.inserted).toBe(1)
+      expect(result.linked).toBe(1)
+      expect(result.filtered).toBe(1)
       expect(rows(db)).toEqual([])
     } finally {
       db.close()

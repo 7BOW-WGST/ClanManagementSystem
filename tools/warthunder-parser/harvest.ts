@@ -45,6 +45,7 @@ interface UnresolvedMember {
 
 interface WtSquadronMeta {
   squadron: string
+  open: boolean
   clan_url: string
   clan_name: string
   clan_tag: string
@@ -70,7 +71,7 @@ interface WtOutput {
 const HELP = `Usage: bun run harvest [options]
 
 Harvest the War Thunder squadron rosters and resolve account IDs.
-Squadrons are selected with WT_SQUADRONS (default: 7BOW,7BOWr).
+Squadrons are selected with WT_SQUADRONS (default: 7BOW,7BOWs,7BOWr).
 
 Options:
   --limit <n>       Process at most n members per squadron (smoke testing)
@@ -204,8 +205,8 @@ async function main(): Promise<void> {
 
       console.log(
         cli.rosterOnly
-          ? `Parsed ${page.members.length} squadron members from ${target.code}; roster-only mode, skipping lookup API requests for ${selected.length} selected members.`
-          : `Parsed ${page.members.length} squadron members from ${target.code}; resolving account IDs for ${selected.length} selected members.`,
+          ? `Parsed ${page.members.length} squadron members from ${target.code}${target.open ? ' (open squadron)' : ''}; roster-only mode, skipping lookup API requests for ${selected.length} selected members.`
+          : `Parsed ${page.members.length} squadron members from ${target.code}${target.open ? ' (open squadron)' : ''}; resolving account IDs for ${selected.length} selected members.`,
       )
 
       cache.upsertClanMembers(target.code, page.members, fetchedAt)
@@ -386,6 +387,7 @@ async function main(): Promise<void> {
 
       squadronMetas.push({
         squadron: target.code,
+        open: target.open,
         clan_url: target.clanUrl,
         clan_name: page.clanName,
         clan_tag: page.clanTag,

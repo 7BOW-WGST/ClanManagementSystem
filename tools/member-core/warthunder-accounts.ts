@@ -17,6 +17,13 @@ export interface WtUnlinkedAccount {
   reason: 'no_match' | 'ambiguous'
 }
 
+export interface WtFilteredAccount {
+  wt_id: string
+  username: string
+  squadron: WtSquadron
+  reason: 'no_match' | 'ambiguous'
+}
+
 export interface WtImportResult {
   processed: number
   inserted: number
@@ -24,8 +31,15 @@ export interface WtImportResult {
   linked: number
   unlinked: number
   ambiguous: number
+  filtered: number
   dryRun: boolean
   unlinkedAccounts: WtUnlinkedAccount[]
+  filteredAccounts: WtFilteredAccount[]
+}
+
+export interface WtImportOptions {
+  dryRun: boolean
+  allowlist?: ReadonlySet<string>
 }
 
 interface NameMaps {
@@ -92,6 +106,19 @@ function parseSquadron(value: unknown, field: string): WtSquadron | null {
     throw new Error(`${field} must be one of ${VALID_SQUADRONS.join(', ')}.`)
   }
   return squadron as WtSquadron
+}
+
+function parseOpenSquadrons(value: unknown): Set<string> {
+  const open = new Set<string>()
+  if (!isRecord(value) || !isRecord(value.meta) || !Array.isArray(value.meta.squadrons)) {
+    return open
+  }
+  for (const entry of value.meta.squadrons) {
+    if (isRecord(entry) && typeof entry.squadron === 'string' && entry.open === true) {
+      open.add(entry.squadron)
+    }
+  }
+  return open
 }
 
 export function parseWarthunderAccounts(value: unknown): WtAccountInput[] {
@@ -243,9 +270,11 @@ function loadExistingAccounts(db: Database): Map<string, ExistingAccount> {
 export function importWarthunderAccounts(
   db: Database,
   value: unknown,
-  options: { dryRun: boolean },
+  options: WtImportOptions,
 ): WtImportResult {
   const accounts = parseWarthunderAccounts(value)
+  const openSquadrons = parseOpenSquadrons(value)
+  const allowlist = options.allowlist ?? new Set<string>()
   const maps = loadNameMaps(db)
   const existing = loadExistingAccounts(db)
   const rows: ImportRow[] = []
@@ -255,17 +284,35 @@ export function importWarthunderAccounts(
   let linked = 0
   let ambiguous = 0
   const unlinkedAccounts: WtUnlinkedAccount[] = []
+  const filteredAccounts: WtFilteredAccount[] = []
 
   for (const account of accounts) {
     const current = existing.get(account.wt_id)
+    const match = matchMember(account.username, maps)
+    const memberId = current?.memberId ?? match.memberId
+
+    // Open squadrons admit non-members, so only keep accounts already known, matched, or explicitly allowlisted.
+    if (
+      account.squadron !== null &&
+      openSquadrons.has(account.squadron) &&
+      current === undefined &&
+      memberId === null &&
+      !allowlist.has(account.wt_id)
+    ) {
+      filteredAccounts.push({
+        wt_id: account.wt_id,
+        username: account.username,
+        squadron: account.squadron,
+        reason: match.reason === 'ambiguous' ? 'ambiguous' : 'no_match',
+      })
+      continue
+    }
+
     if (current === undefined) {
       inserted += 1
     } else {
       updated += 1
     }
-
-    const match = matchMember(account.username, maps)
-    const memberId = current?.memberId ?? match.memberId
 
     if (memberId === null) {
       if (match.reason === 'ambiguous') {
@@ -312,7 +359,9 @@ export function importWarthunderAccounts(
     linked,
     unlinked: unlinkedAccounts.length,
     ambiguous,
+    filtered: filteredAccounts.length,
     dryRun: options.dryRun,
     unlinkedAccounts,
+    filteredAccounts,
   }
 }
