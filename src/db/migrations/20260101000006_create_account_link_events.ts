@@ -8,7 +8,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('account_id', 'integer', (column) => column.notNull().references('accounts.id'))
     .addColumn('member_id', 'integer', (column) => column.notNull().references('members.id'))
     .addColumn('action', 'text', (column) => column.notNull()) // link | unlink | relation_change
-    .addColumn('relation', 'text') // main | alt | borrowed (War Thunder only)
+    .addColumn('relation', 'text') // main | alt | utility | borrowed (War Thunder only)
     .addColumn('event_date', 'date')
     .addColumn('event_date_precision', 'text', (column) => column.notNull())
     .addColumn('recorded_at', 'timestamptz', (column) => column.notNull().defaultTo(sql`now()`))

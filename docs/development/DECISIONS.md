@@ -195,19 +195,19 @@ A reason is required per grant for three categories only: **Krzyże Zasługi**, 
 ### R1 — Relation is a link property
 
 **Status:** Accepted
-Accounts of every platform can be linked to a member (see R11). `main` / `alt` / `borrowed` describes the member → **War Thunder** account link, not the account itself; these relation types apply to War Thunder accounts only.
+Accounts of every platform can be linked to a member (see R11). `main` / `alt` / `utility` / `borrowed` describes the member → **War Thunder** account link, not the account itself; these relation types apply to War Thunder accounts only. `utility` is a member-owned account used by officers to maintain secondary squadrons.
 
 ### R2 — Relation type set
 
 **Status:** Accepted
-The final set is `main | alt | borrowed`; ownership is implied by `main`/`alt`, so a separate `is_owner` flag is **not** used. (Closes the earlier open item.)
+The final set is `main | alt | utility | borrowed`; ownership is implied by `main`/`alt`/`utility`, so a separate `is_owner` flag is **not** used. `utility` follows the same ownership rules as `alt` and exists for officer-maintained secondary squadrons. (Closes the earlier open item.)
 
 ### R3 — Relation constraints
 
 **Status:** Accepted
-A War Thunder account may have any number of `borrowed` links and at most one `main` / `alt` designation; `main` and `alt` are mutually exclusive. Additionally, a member may hold at most **one `main`** account (many `alt`, many `borrowed`).
-**Valid:** main of A + borrowed by B, C; alt of A + borrowed by B.
-**Invalid:** main of A + alt of B; two `main` accounts for A.
+A War Thunder account may have any number of `borrowed` links and at most one `main` / `alt` / `utility` designation; `main`, `alt`, and `utility` are mutually exclusive. Additionally, a member may hold at most **one `main`** account (many `alt`/`utility`, many `borrowed`). `utility` follows the same rules as `alt`.
+**Valid:** main of A + borrowed by B, C; alt of A + borrowed by B; utility of A + borrowed by B.
+**Invalid:** main of A + alt of B; main of A + utility of B; two `main` accounts for A.
 
 ### R4 — Provisional accounts
 
@@ -222,7 +222,7 @@ Unique `(platform, platform_id)` when known; a new-account event attaches to the
 ### R6 — War Thunder membership derivation
 
 **Status:** Accepted
-A member's War Thunder membership derives from any active War Thunder account link with an active squadron membership event. Only `main`/`alt` links contribute — `borrowed` grants no membership. A member holds **one active squadron** at a time; if accounts disagree, the conflict is flagged and the most recent squadron event wins.
+A member's War Thunder membership derives from any active War Thunder account link with an active squadron membership event. Only `main`/`alt`/`utility` links contribute — `borrowed` grants no membership. A member holds **one active squadron** at a time; if accounts disagree, the conflict is flagged and the most recent squadron event wins.
 
 ### R7 — No presence tracking
 
@@ -247,7 +247,7 @@ Each account stores a stable, normalized `platform_id` (null when unknown) separ
 ### R11 — Unified account linking
 
 **Status:** Accepted
-All four platforms use one `account_link_events` table. Each event has an `action` of `link` | `unlink` | `relation_change`; `relation` (`main`/`alt`/`borrowed`) is present for War Thunder only. Unlinking is an event, so history is preserved (accounts are never silently detached). The stream key is `(account_id, member_id)`, allowing multiple parallel `borrowed` links. Links are identity-scoped: they belong to the person and survive leaving the clan.
+All four platforms use one `account_link_events` table. Each event has an `action` of `link` | `unlink` | `relation_change`; `relation` (`main`/`alt`/`utility`/`borrowed`) is present for War Thunder only. Unlinking is an event, so history is preserved (accounts are never silently detached). The stream key is `(account_id, member_id)`, allowing multiple parallel `borrowed` links. Links are identity-scoped: they belong to the person and survive leaving the clan.
 
 ### S — Sections
 
@@ -403,7 +403,7 @@ The future bot writes only `source: auto`, never overwrites manual data, and ded
 ### D9 — Concurrency enforcement
 
 **Status:** Accepted
-`updated_at` alone cannot enforce set-level rules. The following are enforced inside transactions (with DB constraints/indexes where possible): one active `main`/`alt` per account, one `main` per member, award per-member limits, and no overlapping suspensions. Form-level validation is not sufficient.
+`updated_at` alone cannot enforce set-level rules. The following are enforced inside transactions (with DB constraints/indexes where possible): one active `main`/`alt`/`utility` per account, one `main` per member, award per-member limits, and no overlapping suspensions. Form-level validation is not sufficient.
 
 ### D10 — Backfill vs constraints
 

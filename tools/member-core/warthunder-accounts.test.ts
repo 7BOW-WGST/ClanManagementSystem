@@ -218,7 +218,7 @@ describe('importWarthunderAccounts', () => {
 
       db.run(
         `UPDATE warthunder_accounts
-         SET member_id = 2, ownership_type = 'alt'
+         SET member_id = 2, ownership_type = 'utility'
          WHERE wt_id = '101'`,
       )
 
@@ -245,7 +245,7 @@ describe('importWarthunderAccounts', () => {
         wt_id: '101',
         member_id: 2,
         username: 'Alpha',
-        ownership_type: 'alt',
+        ownership_type: 'utility',
         squadron: '7BOW',
         squadron_role: 'Officer',
         squadron_joined_at: '2020-04-28T00:00:00.000Z',

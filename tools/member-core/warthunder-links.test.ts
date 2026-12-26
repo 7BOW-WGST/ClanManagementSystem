@@ -31,7 +31,7 @@ function addAccount(
   wtId: string,
   memberId: number | null,
   username: string,
-  ownership: 'main' | 'alt' | 'borrowed' = 'main',
+  ownership: 'main' | 'alt' | 'borrowed' | 'utility' = 'main',
 ): void {
   db.run(
     `INSERT INTO warthunder_accounts (
@@ -54,7 +54,8 @@ describe('parseWarthunderLinksCsv', () => {
     const parsed = parseWarthunderLinksCsv(
       'wt_id,username,member_id,ownership_type\n' +
         '101,Alpha,12,alt\n' +
-        '102,"LION, JUDAH",,\n',
+        '102,"LION, JUDAH",,\n' +
+        '103,Gamma,12,utility\n',
     )
 
     expect(parsed).toEqual([
@@ -71,6 +72,13 @@ describe('parseWarthunderLinksCsv', () => {
         username: 'LION, JUDAH',
         member_id: null,
         ownership_type: null,
+      },
+      {
+        line: 4,
+        wt_id: '103',
+        username: 'Gamma',
+        member_id: 12,
+        ownership_type: 'utility',
       },
     ])
   })
@@ -138,6 +146,31 @@ describe('importWarthunderLinks', () => {
         { wt_id: '101', member_id: 1, username: 'Alpha', ownership_type: 'main' },
         { wt_id: '102', member_id: null, username: 'Beta', ownership_type: 'alt' },
         { wt_id: '103', member_id: 3, username: 'Gamma', ownership_type: 'main' },
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('applies utility ownership without treating it as a main account', () => {
+    const db = openMemberDatabase(':memory:')
+    try {
+      addMember(db, 1, 'Alpha')
+      addAccount(db, '101', 1, 'Alpha', 'main')
+      addAccount(db, '102', null, 'Beta', 'alt')
+
+      const result = importWarthunderLinks(
+        db,
+        'wt_id,username,member_id,ownership_type\n' +
+          '102,Beta,1,utility\n',
+        { dryRun: false },
+      )
+
+      expect(result.updated).toBe(1)
+      expect(result.warnings).toEqual([])
+      expect(rows(db)).toEqual([
+        { wt_id: '101', member_id: 1, username: 'Alpha', ownership_type: 'main' },
+        { wt_id: '102', member_id: 1, username: 'Beta', ownership_type: 'utility' },
       ])
     } finally {
       db.close()

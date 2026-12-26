@@ -51,7 +51,7 @@ export interface AccountNameEvent {
 export type LinkAction = 'link' | 'unlink' | 'relation_change'
 
 // War Thunder account relation (see DECISIONS R2).
-export type Relation = 'main' | 'alt' | 'borrowed'
+export type Relation = 'main' | 'alt' | 'utility' | 'borrowed'
 
 export interface AccountLinkEvent {
   id: Generated<number>

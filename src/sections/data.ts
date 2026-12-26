@@ -67,7 +67,7 @@ export async function currentSquadronForAccount(db: Kysely<Database>, accountId:
   return effective.squadron
 }
 
-// Derive a member's War Thunder membership from the squadron events of their active main/alt
+// Derive a member's War Thunder membership from the squadron events of their active main/alt/utility
 // War Thunder accounts (borrowed links do not contribute). Empty when the member is not active.
 export async function memberWarThunder(db: Kysely<Database>, memberId: number): Promise<WarThunderMembership> {
   const { active, start } = await currentMembershipStart(db, memberId)
@@ -77,7 +77,10 @@ export async function memberWarThunder(db: Kysely<Database>, memberId: number): 
 
   const links = await activeLinksForMember(db, memberId)
   const candidateIds = links
-    .filter((link) => link.relation === 'main' || link.relation === 'alt')
+    .filter(
+      (link) =>
+        link.relation === 'main' || link.relation === 'alt' || link.relation === 'utility',
+    )
     .map((link) => link.accountId)
   if (candidateIds.length === 0) {
     return { squadron: null, conflict: false }

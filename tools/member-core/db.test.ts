@@ -186,4 +186,104 @@ describe('openMemberDatabase migration', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
+
+  test('rebuilds legacy warthunder_accounts checks to allow utility without losing rows', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'member-core-'))
+    const path = join(directory, 'members.sqlite')
+
+    try {
+      const old = new Database(path, { create: true })
+      old.exec('PRAGMA foreign_keys = ON')
+      old.exec(`
+        CREATE TABLE members (
+          member_id INTEGER PRIMARY KEY,
+          nickname TEXT NOT NULL,
+          joined_at TEXT
+        )
+      `)
+      old.exec(`
+        CREATE TABLE warthunder_accounts (
+          wt_id TEXT PRIMARY KEY,
+          member_id INTEGER REFERENCES members(member_id),
+          username TEXT NOT NULL,
+          ownership_type TEXT NOT NULL DEFAULT 'main'
+            CHECK (ownership_type IN ('main', 'alt', 'borrowed')),
+          squadron TEXT
+            CHECK (squadron IN ('7BOW', '7BOWs', '7BOWr')),
+          squadron_role TEXT,
+          squadron_joined_at TEXT
+        )
+      `)
+      old.exec(
+        'CREATE INDEX idx_warthunder_accounts_member_id ON warthunder_accounts(member_id)',
+      )
+      old.run('INSERT INTO members (member_id, nickname, joined_at) VALUES (1, ?, ?)', [
+        'Alpha',
+        '2020-01-01T00:00:00.000Z',
+      ])
+      old.run(
+        `INSERT INTO warthunder_accounts (
+           wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ['101', 1, 'Alpha', 'main', '7BOW', 'Commander', '2020-04-28T00:00:00.000Z'],
+      )
+      old.run(
+        `INSERT INTO warthunder_accounts (
+           wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ['102', null, 'Beta', 'alt', null, null, null],
+      )
+      old.close()
+
+      let db = openMemberDatabase(path)
+      try {
+        const preserved = db
+          .query<{ wt_id: string; member_id: number | null; ownership_type: string }, []>(
+            'SELECT wt_id, member_id, ownership_type FROM warthunder_accounts ORDER BY wt_id',
+          )
+          .all()
+        expect(preserved).toEqual([
+          { wt_id: '101', member_id: 1, ownership_type: 'main' },
+          { wt_id: '102', member_id: null, ownership_type: 'alt' },
+        ])
+
+        const schema = db
+          .query<{ sql: string }, []>(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'warthunder_accounts'",
+          )
+          .get()
+        expect(schema?.sql).toContain("'utility'")
+
+        db.run(
+          `INSERT INTO warthunder_accounts (
+             wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
+           ) VALUES (?, ?, ?, 'utility', ?, ?, ?)`,
+          ['103', 1, 'Gamma', '7BOWr', 'Private', '2024-01-01T00:00:00.000Z'],
+        )
+        const indexes = db
+          .query<{ name: string }, []>(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'warthunder_accounts'",
+          )
+          .all()
+        expect(indexes.map((index) => index.name)).toContain('idx_warthunder_accounts_member_id')
+        expect(db.query<Record<string, unknown>, []>('PRAGMA foreign_key_check').all()).toEqual([])
+      } finally {
+        db.close()
+      }
+
+      db = openMemberDatabase(path)
+      try {
+        const row = db
+          .query<{ ownership_type: string }, [string]>(
+            'SELECT ownership_type FROM warthunder_accounts WHERE wt_id = ?',
+          )
+          .get('103')
+        expect(row?.ownership_type).toBe('utility')
+      } finally {
+        db.close()
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
 })

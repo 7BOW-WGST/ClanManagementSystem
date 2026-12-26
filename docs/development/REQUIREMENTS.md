@@ -39,8 +39,8 @@ The system must eventually:
 - **Platform account** — a distinct entity, separate from the member.
   - A member may have **multiple accounts per platform**.
   - Accounts may exist **unlinked** until a member is identified.
-  - War Thunder account relations (`main`, `alt`, or `borrowed`) apply to War Thunder accounts only. The relation is a property of the **link**, not the account; changes to it are recorded as events.
-  - A War Thunder account may be `main`/`alt` for at most one member at a time and `borrowed` by several members; `main` and `alt` are mutually exclusive.
+  - War Thunder account relations (`main`, `alt`, `utility`, or `borrowed`) apply to War Thunder accounts only. The relation is a property of the **link**, not the account; changes to it are recorded as events. `utility` is a member-owned account used by officers to maintain secondary squadrons.
+  - A War Thunder account may be `main`/`alt`/`utility` for at most one member at a time and `borrowed` by several members; `main`, `alt`, and `utility` are mutually exclusive.
 - **Accounts vs member** — an account's nickname history belongs to the **account**; the member has a separate community **nickname history**.
 - **Sections** — Multigaming (base, every member), War Thunder, Arma 3.
   - Section membership is **derived from membership events**, not stored separately.
@@ -65,7 +65,7 @@ The system must eventually:
   - Section membership (derived from squadron membership events).
   - Game account names and previous nickname history.
   - Squadron membership events (7BOW, 7BOWs, 7BOWr).
-  - Account relation (main, alt, borrowed).
+  - Account relation (main, alt, utility, borrowed; utility is used for officer-maintained secondary squadrons).
   - No separate War Thunder rank catalog (War Thunder uses the core ranks).
 - **Arma 3 Section:**
   - Section membership (derived from section membership events).

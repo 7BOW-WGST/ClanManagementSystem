@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { escapeCsvField, parseCsv } from './csv'
 
-export type WtOwnership = 'main' | 'alt' | 'borrowed'
+export type WtOwnership = 'main' | 'alt' | 'borrowed' | 'utility'
 
 export interface WarthunderLinkRow {
   line: number
@@ -32,7 +32,7 @@ interface ExistingAccount {
   ownership_type: WtOwnership
 }
 
-const VALID_OWNERSHIP: WtOwnership[] = ['main', 'alt', 'borrowed']
+const VALID_OWNERSHIP: WtOwnership[] = ['main', 'alt', 'borrowed', 'utility']
 
 function parseOwnership(value: string, line: number): WtOwnership | null {
   const cleaned = value.trim().toLowerCase()
@@ -40,7 +40,7 @@ function parseOwnership(value: string, line: number): WtOwnership | null {
     return null
   }
   if (!VALID_OWNERSHIP.includes(cleaned as WtOwnership)) {
-    throw new Error(`Line ${line}: ownership_type must be main, alt, or borrowed.`)
+    throw new Error(`Line ${line}: ownership_type must be main, alt, borrowed, or utility.`)
   }
   return cleaned as WtOwnership
 }

@@ -53,6 +53,22 @@ describe.skipIf(!dbConfigured)('sections', () => {
     expect((await memberWarThunder(db, member)).squadron).toBe('7BOW')
   })
 
+  test('a utility account grants membership like alt', async () => {
+    await resetTestDb(db)
+    const member = await newMember('UtilityOwner')
+    const account = await newAccount('warthunder', 'wt-utility')
+    await link(account, member, 'utility')
+    await addSquadronEvent(db, {
+      accountId: account,
+      squadron: '7BOWr',
+      type: 'join',
+      eventDate: '2021-01-01',
+      precision: 'day',
+    })
+
+    expect((await memberWarThunder(db, member)).squadron).toBe('7BOWr')
+  })
+
   test('a borrowed account does not grant membership', async () => {
     await resetTestDb(db)
     const owner = await newMember('Owner')

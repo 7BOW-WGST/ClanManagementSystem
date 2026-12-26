@@ -108,7 +108,7 @@ describe.skipIf(!dbConfigured)('accounts', () => {
     expect(await listAccounts(db, { search: 'nomatch' })).toHaveLength(0)
   })
 
-  test('links a War Thunder account and enforces one main/alt per account', async () => {
+  test('links a War Thunder account and enforces one main/alt/utility relation per account', async () => {
     await resetTestDb(db)
     const account = await newAccount('warthunder', 'wt-1')
     const a = await newMember('A')
@@ -116,7 +116,22 @@ describe.skipIf(!dbConfigured)('accounts', () => {
 
     expect(await link(account, a, 'main')).toBeUndefined()
     expect(await link(account, b, 'alt')).toBeDefined()
+    expect(await link(account, b, 'utility')).toBeDefined()
     expect(await link(account, a, 'main')).toBeDefined() // duplicate link
+  })
+
+  test('allows multiple utility accounts and borrowed links like alt rules', async () => {
+    await resetTestDb(db)
+    const main = await newAccount('warthunder', 'wt-utility-1')
+    const utilityOne = await newAccount('warthunder', 'wt-utility-2')
+    const utilityTwo = await newAccount('warthunder', 'wt-utility-3')
+    const member = await newMember('A')
+    const borrower = await newMember('B')
+
+    expect(await link(main, member, 'main')).toBeUndefined()
+    expect(await link(utilityOne, member, 'utility')).toBeUndefined()
+    expect(await link(utilityTwo, member, 'utility')).toBeUndefined()
+    expect(await link(utilityOne, borrower, 'borrowed')).toBeUndefined()
   })
 
   test('enforces one main account per member', async () => {
@@ -185,13 +200,13 @@ describe.skipIf(!dbConfigured)('accounts', () => {
     expect(await getAccountDetail(db, duplicate)).toBeUndefined()
   })
 
-  test('blocks a merge that would create two main/alt links on one account', async () => {
+  test('blocks a merge that would create two owned links on one account', async () => {
     await resetTestDb(db)
     const canonical = await newAccount('warthunder', 'wt-6')
     const duplicate = await newAccount('warthunder', 'wt-7')
     const firstMember = await newMember('A')
     const secondMember = await newMember('B')
-    await link(canonical, firstMember, 'alt')
+    await link(canonical, firstMember, 'utility')
     await link(duplicate, secondMember, 'main')
 
     expect(await mergeAccounts(db, { canonicalId: canonical, duplicateId: duplicate, reason: null })).toBeDefined()

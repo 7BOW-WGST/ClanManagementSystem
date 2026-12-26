@@ -143,6 +143,7 @@ describe('raw snapshots', () => {
     expect(html).toContain('Companion API returned 503.')
     expect(html).toContain('Unlinked in member database')
     expect(html).toContain('UnlinkedWT')
+    expect(html).toContain('utility')
     expect(html).toContain('9002')
   })
 })

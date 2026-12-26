@@ -22,7 +22,7 @@ export type AccountNameEventRow = Selectable<AccountNameEvent>
 export type AccountLinkEventRow = Selectable<AccountLinkEvent>
 
 // The set of War Thunder relations (see DECISIONS R2).
-export const relations = ['main', 'alt', 'borrowed'] as const
+export const relations = ['main', 'alt', 'utility', 'borrowed'] as const
 
 export interface AccountSummary {
   id: number
@@ -319,7 +319,7 @@ async function relationError(
     return 'Relations apply to War Thunder accounts only.'
   }
   if (isWarThunder && relation === null) {
-    return 'Choose a War Thunder relation (main, alt or borrowed).'
+    return 'Choose a War Thunder relation (main, alt, utility or borrowed).'
   }
 
   // Non-War Thunder accounts may have at most one active member.
@@ -330,11 +330,17 @@ async function relationError(
     }
   }
 
-  // A War Thunder account may have at most one main/alt link.
-  if (relation === 'main' || relation === 'alt') {
+  // A War Thunder account may have at most one main/alt/utility link.
+  if (relation === 'main' || relation === 'alt' || relation === 'utility') {
     const links = await activeLinksForAccount(db, account.id)
-    if (links.some((link) => link.memberId !== memberId && (link.relation === 'main' || link.relation === 'alt'))) {
-      return 'This account already has a main or alt relation.'
+    if (
+      links.some(
+        (link) =>
+          link.memberId !== memberId &&
+          (link.relation === 'main' || link.relation === 'alt' || link.relation === 'utility'),
+      )
+    ) {
+      return 'This account already has a main, alt, or utility relation.'
     }
   }
 
@@ -487,9 +493,12 @@ async function mergeConflict(
   links: ActiveLink[],
 ): Promise<string | undefined> {
   if (canonical.platform === 'warthunder') {
-    const mainAlt = links.filter((link) => link.relation === 'main' || link.relation === 'alt')
-    if (mainAlt.length > 1) {
-      return 'The merge would create more than one main/alt link on the account.'
+    const ownedLinks = links.filter(
+      (link) =>
+        link.relation === 'main' || link.relation === 'alt' || link.relation === 'utility',
+    )
+    if (ownedLinks.length > 1) {
+      return 'The merge would create more than one main, alt, or utility link on the account.'
     }
     for (const link of links.filter((candidate) => candidate.relation === 'main')) {
       const memberLinks = await activeLinksForMember(db, link.memberId)

@@ -56,7 +56,7 @@ CREATE TABLE warthunder_accounts (
   member_id INTEGER REFERENCES members(member_id),
   username TEXT NOT NULL,
   ownership_type TEXT NOT NULL DEFAULT 'main'
-    CHECK (ownership_type IN ('main', 'alt', 'borrowed')),
+    CHECK (ownership_type IN ('main', 'alt', 'borrowed', 'utility')),
   squadron TEXT
     CHECK (squadron IN ('7BOW', '7BOWs', '7BOWr')),
   squadron_role TEXT,
@@ -70,6 +70,7 @@ CREATE TABLE warthunder_accounts (
 - `members` and `nickname_events` persist across imports. Historically seen members stay in `members`; `discord_accounts` is replaced with the current roster only.
 - `discord_accounts.member_id` links current platform accounts to general members.
 - `warthunder_accounts` is the current War Thunder projection. `member_id` may be null until an account is matched or manually linked. New accounts default to `ownership_type = 'main'`; re-imports preserve manual `member_id` and `ownership_type` changes.
+- `ownership_type` is `main`, `alt`, `borrowed`, or `utility`. `utility` follows the same ownership rules as `alt` and is used by officers to maintain secondary squadrons.
 - All timestamps are full ISO 8601 UTC text.
 
 ## Nickname CSV
@@ -131,7 +132,7 @@ bun run import-warthunder-links
 - `wt_id` is required and must exist in `warthunder_accounts`.
 - `username` is informational; a mismatch produces a warning.
 - `member_id` must reference an existing member.
-- `ownership_type` must be `main`, `alt`, or `borrowed`.
+- `ownership_type` must be `main`, `alt`, `borrowed`, or `utility`.
 - Blank fields leave the existing value unchanged.
 - No-op rows are skipped.
 - Multiple `main` accounts for one member produce warnings but are not blocked.

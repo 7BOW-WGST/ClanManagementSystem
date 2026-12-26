@@ -22,7 +22,7 @@ This document turns the Phase 1 order ([`DECISIONS.md`](./DECISIONS.md), P1) int
 ### Step 3 — Platform accounts and linkage history
 
 - [x] Accounts can be created per platform, linked/unlinked, with relation changes recorded.
-- [x] WT relation constraints hold (one `main`/`alt` per account; one `main` per member; `borrowed` unlimited).
+- [x] WT relation constraints hold (one `main`/`alt`/`utility` per account; one `main` per member; multiple `alt`/`utility` and unlimited `borrowed`; `utility` follows `alt` rules).
 - [x] Duplicate `(platform, platform_id)` is rejected; accounts can be merged with history preserved.
 
 ### Step 4 — Sections, ranks, statuses, awards
@@ -48,7 +48,8 @@ This document turns the Phase 1 order ([`DECISIONS.md`](./DECISIONS.md), P1) int
 - **Rejoin (join → leave/kick → join):** after leave, core rank, veteran, Arma 3 rank, all section memberships, and suspensions are gone; on rejoin everything starts from scratch. Nickname history, account links, and awards persist. Sections require a fresh squadron/section event. A join implies Elew.
 - **Unknown date:** an event with `event_date_precision = unknown` is shown as undated and never becomes the current value over a dated event.
 - **Backdated entry:** inserting an event with an older `event_date` fills history without changing the current value, unless it is later than the current value's date.
-- **Borrowed account:** a `borrowed` link does not grant WT section membership; it may coexist with the owner's `main`/`alt`.
+- **Borrowed account:** a `borrowed` link does not grant WT section membership; it may coexist with the owner's `main`/`alt`/`utility`.
+- **Utility account:** a `utility` link follows `alt` ownership rules, does not count as `main`, and is used for officer-maintained secondary squadrons.
 - **Bad-link correction:** a wrongly linked account can be corrected or unlinked (MO1); derived state re-computes and history is preserved.
 - **Source conflict (manual vs auto):** at an equal `event_date`, the `manual` value is shown and the `auto` value is suppressed; a later `event_date` (either source) wins over an earlier one.
 - **Same-day ordering:** events on the same day order by `recorded_at`; a later insert supersedes an earlier one of the same date.

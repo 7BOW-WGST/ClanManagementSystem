@@ -48,7 +48,7 @@ export function writeMemberDb(path: string): void {
         member_id INTEGER REFERENCES members(member_id),
         username TEXT NOT NULL,
         ownership_type TEXT NOT NULL DEFAULT 'main'
-          CHECK (ownership_type IN ('main', 'alt', 'borrowed')),
+          CHECK (ownership_type IN ('main', 'alt', 'borrowed', 'utility')),
         squadron TEXT
           CHECK (squadron IN ('7BOW', '7BOWs', '7BOWr')),
         squadron_role TEXT,
@@ -105,7 +105,7 @@ export function writeMemberDb(path: string): void {
       `INSERT INTO warthunder_accounts (
         wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ['9002', null, 'UnlinkedWT', 'alt', '7BOWs', null, '2021-05-05T00:00:00.000Z'],
+      ['9002', null, 'UnlinkedWT', 'utility', '7BOWs', null, '2021-05-05T00:00:00.000Z'],
     )
 
     db.run(

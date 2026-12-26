@@ -37,10 +37,10 @@ Unified member ↔ account link history, for **all four platforms** (R11).
 
 - `id` PK, `account_id` FK → `accounts`, `member_id` FK → `members`
 - `action` — `link` | `unlink` | `relation_change`
-- `relation` — `main` | `alt` | `borrowed` (War Thunder only; null otherwise)
+- `relation` — `main` | `alt` | `utility` | `borrowed` (War Thunder only; null otherwise; `utility` follows `alt` rules for officer-maintained secondary squadrons)
 - `event_date`, `event_date_precision`, `recorded_at`, `source`, `created_by`, `reason`, `deleted_at`
 - stream key: `(account_id, member_id)` (allows multiple parallel `borrowed` links)
-- enforcement (transactional): at most one active `main`/`alt` per account; `main` and `alt` mutually exclusive; at most one active `main` per member; `relation` only for War Thunder; non-WT accounts have at most one active member.
+- enforcement (transactional): at most one active `main`/`alt`/`utility` per account; `main`, `alt`, and `utility` mutually exclusive; at most one active `main` per member; `relation` only for War Thunder; non-WT accounts have at most one active member.
 
 ### `account_name_events`
 

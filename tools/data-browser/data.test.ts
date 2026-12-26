@@ -100,7 +100,7 @@ describe('loading member database data', () => {
 
     const unlinked = expectOk(loadUnlinkedWarthunderAccounts(paths))
     expect(unlinked.map((account) => account.wt_id)).toEqual(['9002'])
-    expect(unlinked[0]?.ownership_type).toBe('alt')
+    expect(unlinked[0]?.ownership_type).toBe('utility')
   })
 })
 
