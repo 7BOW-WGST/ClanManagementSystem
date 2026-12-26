@@ -3,6 +3,7 @@ import {
   buildOpenAllowlistCsv,
   mergeOpenAllowlist,
   parseOpenAllowlistCsv,
+  resetOpenAllowlist,
 } from './open-allowlist'
 
 describe('parseOpenAllowlistCsv', () => {
@@ -52,6 +53,25 @@ describe('buildOpenAllowlistCsv', () => {
         '102,"Comma, ""Name""",7BOWs,false\n',
     )
     expect(parseOpenAllowlistCsv(csv)).toEqual(rows)
+  })
+})
+
+describe('resetOpenAllowlist', () => {
+  test('resets only matching allow decisions', () => {
+    const rows = [
+      { wt_id: '1', username: 'One', squadron: '7BOWs', allow: true },
+      { wt_id: '2', username: 'Two', squadron: '7BOWs', allow: true },
+      { wt_id: '3', username: 'Three', squadron: '7BOWs', allow: false },
+    ]
+
+    const result = resetOpenAllowlist(rows, new Set(['1', '3']))
+
+    expect(result.changed).toBe(1)
+    expect(result.rows).toEqual([
+      { wt_id: '1', username: 'One', squadron: '7BOWs', allow: false },
+      { wt_id: '2', username: 'Two', squadron: '7BOWs', allow: true },
+      { wt_id: '3', username: 'Three', squadron: '7BOWs', allow: false },
+    ])
   })
 })
 

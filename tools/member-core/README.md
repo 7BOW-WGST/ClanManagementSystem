@@ -123,6 +123,20 @@ wt_id,username,squadron,allow
 - `--dry-run` never creates or modifies the file, and never writes to the database.
 - The allowlist file is gitignored.
 
+### Removing specific War Thunder accounts
+
+```cmd
+bun run remove-warthunder-accounts --wt-id 39829941
+bun run remove-warthunder-accounts --wt-id 39829941,5544519 --apply
+```
+
+- Dry run by default; requires explicit `--wt-id` values (repeatable or comma-separated) and `--apply` to delete.
+- Deletes matching rows from `warthunder_accounts` in a transaction, across all squadrons.
+- Linked accounts (`member_id IS NOT NULL`) are skipped unless `--include-linked` is passed; the member record is always kept.
+- Matching `allow=true` entries in `input/warthunder-open-allowlist.csv` are reset to `allow=false` on apply.
+- `--db <path>` and `--open-allowlist <path>` override the default file locations.
+- Re-harvest War Thunder before the next import, otherwise a stale snapshot can recreate a removed account.
+
 ### Removing unlinked open-squadron accounts
 
 ```cmd

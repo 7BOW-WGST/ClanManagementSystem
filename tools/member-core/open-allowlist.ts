@@ -102,6 +102,21 @@ export function buildOpenAllowlistCsv(rows: OpenAllowlistRow[]): string {
   return `${lines.join('\n')}\n`
 }
 
+export function resetOpenAllowlist(
+  rows: OpenAllowlistRow[],
+  wtIds: ReadonlySet<string>,
+): { rows: OpenAllowlistRow[]; changed: number } {
+  let changed = 0
+  const next = rows.map((row) => {
+    if (row.allow && wtIds.has(row.wt_id)) {
+      changed += 1
+      return { ...row, allow: false }
+    }
+    return { ...row }
+  })
+  return { rows: next, changed }
+}
+
 export function mergeOpenAllowlist(
   existing: OpenAllowlistRow[],
   filtered: ReadonlyArray<OpenAccountEntry>,
