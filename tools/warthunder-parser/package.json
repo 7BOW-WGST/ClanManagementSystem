@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "harvest": "bun run harvest.ts",
+    "probe-companion": "bun run probe-companion.ts",
     "typecheck": "bun x tsc --noEmit",
     "test": "bun test"
   },

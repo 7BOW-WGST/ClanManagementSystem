@@ -1,26 +1,16 @@
-export interface CompanionCandidate {
-  wtId: string
-  username: string
-}
+import {
+  retryWaitMs,
+  sleep,
+  type FetchLike,
+  type LookupOptionsBase,
+  type NicknameLookupResult,
+  type WtCandidate,
+} from './lookup'
 
-export interface CompanionSearchResult {
-  exact: CompanionCandidate | null
-  exactMatches: CompanionCandidate[]
-  candidates: CompanionCandidate[]
-}
-
-export interface CompanionOptions {
-  fetchImpl?: FetchLike
-  timeoutMs?: number
-  retries?: number
-  retryDelayMs?: number
-  userAgent?: string
-}
-
-export type FetchLike = (
-  input: string | URL | Request,
-  init?: RequestInit,
-) => Promise<Response>
+export type { FetchLike } from './lookup'
+export type CompanionCandidate = WtCandidate
+export type CompanionSearchResult = NicknameLookupResult
+export type CompanionOptions = LookupOptionsBase
 
 const SEARCH_URL = 'https://companion-app.warthunder.com/call/'
 
@@ -34,21 +24,6 @@ function buildSearchUrl(nickname: string): string {
     v: '9',
   }).toString()
   return url.toString()
-}
-
-const MAX_RETRY_WAIT_MS = 30_000
-
-// Cap Retry-After so a throttling response cannot stall the CLI for an unbounded time.
-function retryWaitMs(response: Response, attempt: number, retryDelayMs: number): number {
-  const retryAfter = Number(response.headers.get('retry-after'))
-  if (Number.isFinite(retryAfter) && retryAfter > 0) {
-    return Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
-  }
-  return retryDelayMs * (attempt + 1)
-}
-
-async function sleep(ms: number): Promise<void> {
-  await Bun.sleep(ms)
 }
 
 export async function findExactNickname(

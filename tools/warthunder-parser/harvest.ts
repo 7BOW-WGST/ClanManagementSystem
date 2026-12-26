@@ -2,8 +2,10 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { WtCache } from './cache'
 import { fetchClanPage, parseClanPage } from './clan-page'
-import { findExactNickname, type CompanionCandidate } from './companion'
-import { loadConfig } from './config'
+import { findExactNickname as findCompanionNickname } from './companion'
+import { loadConfig, type WtConfig } from './config'
+import type { NicknameLookupResult, WtCandidate } from './lookup'
+import { findExactNickname as findThunderApiNickname } from './thunderapi'
 
 interface CliOptions {
   limit?: number
@@ -33,7 +35,7 @@ const MAX_CONSECUTIVE_LOOKUP_FAILURES = 3
 interface UnresolvedMember {
   username: string
   reason: UnresolvedReason
-  candidates: CompanionCandidate[]
+  candidates: WtCandidate[]
   error?: string
 }
 
@@ -60,8 +62,8 @@ Harvest the War Thunder squadron roster and resolve account IDs.
 Options:
   --limit <n>       Process at most n members (smoke testing)
   --refresh         Ignore the nickname ID cache
-  --roster-only     Skip companion API lookups (cached IDs are still reused)
-  --delay-ms <n>    Delay between companion API lookups
+  --roster-only     Skip lookup API requests (cached IDs are still reused)
+  --delay-ms <n>    Delay between lookup API requests
   --output <path>   Override the JSON output path
   -h, --help        Show this help
 `
@@ -127,6 +129,25 @@ function parseCli(argv: string[]): CliOptions {
   return options
 }
 
+async function lookupNickname(
+  nickname: string,
+  config: WtConfig,
+): Promise<NicknameLookupResult> {
+  if (config.lookupProvider === 'companion') {
+    return findCompanionNickname(nickname, {
+      timeoutMs: config.requestTimeoutMs,
+      userAgent: config.userAgent,
+    })
+  }
+
+  return findThunderApiNickname(nickname, {
+    baseUrl: config.thunderApiUrl,
+    token: config.thunderApiToken,
+    timeoutMs: config.requestTimeoutMs,
+    userAgent: config.userAgent,
+  })
+}
+
 async function main(): Promise<void> {
   const cli = parseCli(Bun.argv.slice(2))
   if (cli.help) {
@@ -151,9 +172,16 @@ async function main(): Promise<void> {
 
   console.log(
     cli.rosterOnly
-      ? `Parsed ${page.members.length} squadron members; roster-only mode, skipping companion API lookups for ${selected.length} selected members.`
+      ? `Parsed ${page.members.length} squadron members; roster-only mode, skipping lookup API requests for ${selected.length} selected members.`
       : `Parsed ${page.members.length} squadron members; resolving account IDs for ${selected.length} selected members.`,
   )
+  if (!cli.rosterOnly) {
+    console.log(
+      config.lookupProvider === 'companion'
+        ? 'Lookup provider: companion (legacy endpoint)'
+        : `Lookup provider: ThunderAPI (${config.thunderApiUrl})`,
+    )
+  }
 
   const cache = new WtCache(config.cachePath)
   const accounts: WtAccount[] = []
@@ -193,10 +221,7 @@ async function main(): Promise<void> {
         console.log(`[${processed + 1}/${selected.length}] ${member.username}: looking up WT ID...`)
 
         try {
-          const result = await findExactNickname(member.username, {
-            timeoutMs: config.requestTimeoutMs,
-            userAgent: config.userAgent,
-          })
+          const result = await lookupNickname(member.username, config)
           consecutiveLookupFailures = 0
 
           if (result.exact !== null) {
@@ -236,7 +261,7 @@ async function main(): Promise<void> {
           if (consecutiveLookupFailures >= MAX_CONSECUTIVE_LOOKUP_FAILURES) {
             const detail = message.endsWith('.') ? message : `${message}.`
             throw new Error(
-              `Aborting after ${consecutiveLookupFailures} consecutive companion lookup failures. ` +
+              `Aborting after ${consecutiveLookupFailures} consecutive lookup failures. ` +
                 `Last error: ${detail} Successful lookups remain cached; rerun later or use --roster-only.`,
             )
           }

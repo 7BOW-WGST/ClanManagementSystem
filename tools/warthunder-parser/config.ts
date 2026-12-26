@@ -1,8 +1,13 @@
 import { isAbsolute, resolve } from 'node:path'
 
+export type LookupProvider = 'thunderapi' | 'companion'
+
 export interface WtConfig {
   clanUrl: string
   squadronCode: '7BOW' | '7BOWs' | '7BOWr'
+  lookupProvider: LookupProvider
+  thunderApiUrl: string
+  thunderApiToken: string | null
   searchDelayMs: number
   requestTimeoutMs: number
   cachePath: string
@@ -96,13 +101,42 @@ function resolveSquadronCode(value: string | undefined): WtConfig['squadronCode'
   throw new Error('WT_SQUADRON_CODE must be one of 7BOW, 7BOWs, 7BOWr.')
 }
 
+function resolveLookupProvider(value: string | undefined): LookupProvider {
+  const raw = value?.trim().toLowerCase() || 'thunderapi'
+  if (raw === 'thunderapi' || raw === 'companion') {
+    return raw
+  }
+  throw new Error('WT_LOOKUP_PROVIDER must be thunderapi or companion.')
+}
+
+function resolveHttpUrl(name: string, value: string | undefined, fallback: string): string {
+  const raw = value?.trim() || fallback
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error(`${name} must be a valid URL.`)
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error(`${name} must use http or https.`)
+  }
+  return raw.replace(/\/+$/, '')
+}
+
 export async function loadConfig(): Promise<WtConfig> {
   await loadLocalEnv()
 
   return {
     clanUrl: resolveClanUrl(process.env.WT_CLAN_URL),
     squadronCode: resolveSquadronCode(process.env.WT_SQUADRON_CODE),
-    searchDelayMs: integerInRange('WT_SEARCH_DELAY_MS', 350, 0, 10000),
+    lookupProvider: resolveLookupProvider(process.env.WT_LOOKUP_PROVIDER),
+    thunderApiUrl: resolveHttpUrl(
+      'WT_THUNDERAPI_URL',
+      process.env.WT_THUNDERAPI_URL,
+      'https://thunderapi.mahoyoshino.hu',
+    ),
+    thunderApiToken: process.env.WT_THUNDERAPI_TOKEN?.trim() || null,
+    searchDelayMs: integerInRange('WT_SEARCH_DELAY_MS', 2000, 0, 60000),
     requestTimeoutMs: integerInRange('WT_REQUEST_TIMEOUT_MS', 15000, 1000, 60000),
     cachePath: localPath(process.env.WT_CACHE_PATH, './cache/warthunder.sqlite'),
     outputPath: localPath(process.env.WT_OUTPUT_PATH, './output/warthunder-accounts.json'),
