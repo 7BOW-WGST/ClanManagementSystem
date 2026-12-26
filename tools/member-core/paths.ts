@@ -9,3 +9,7 @@ export const defaultWarthunderAccountsPath = resolve(
 export const defaultMemberDbPath = resolve(toolDir, './output/members.sqlite')
 export const defaultNicknameCsvPath = resolve(toolDir, './input/nicknames.csv')
 export const defaultWarthunderLinksPath = resolve(toolDir, './input/warthunder-links.csv')
+export const defaultWarthunderOpenAllowlistPath = resolve(
+  toolDir,
+  './input/warthunder-open-allowlist.csv',
+)

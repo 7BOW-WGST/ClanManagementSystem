@@ -101,12 +101,27 @@ Default input: `../warthunder-parser/output/warthunder-accounts.json`.
 - Accounts are matched by exact WT username against `members.nickname`, then case-insensitive matches, then `discord_accounts` names.
 - Closed-squadron accounts that are unmatched or ambiguous keep `member_id NULL`; the CLI lists them for manual resolution.
 - Open-squadron accounts (`open: true` in harvest metadata, currently `7BOWs`) are filtered: unmatched non-members are skipped and reported as `filtered` instead of being written.
-- An open-squadron account is kept when it is already in `warthunder_accounts`, matches a member, or its `wt_id` appears in `input/warthunder-links.csv` as an allowlist entry.
+- An open-squadron account is kept when it is already in `warthunder_accounts`, matches a member, or is allowed in `input/warthunder-open-allowlist.csv` / `input/warthunder-links.csv`.
 - Existing non-null `member_id` and `ownership_type` values are preserved on re-import.
 - New accounts default to `ownership_type = 'main'`.
 - Updates refresh `username`, `squadron`, `squadron_role`, and `squadron_joined_at`.
 - `squadron_joined_at` is a full ISO 8601 UTC timestamp.
 - Manually correcting `member_id` or `ownership_type` in SQLite survives future imports.
+
+### Open-squadron review file
+
+Each non-dry-run import writes filtered open-squadron accounts into `input/warthunder-open-allowlist.csv`:
+
+```csv
+wt_id,username,squadron,allow
+6208607,588KETJOW,7BOWs,false
+```
+
+- Existing rows and `allow` choices are preserved; newly filtered accounts are appended with `allow=false`.
+- Change `allow` to `true` to admit that account on the next `bun run import-warthunder-accounts`.
+- Use `--open-allowlist <path>` to override the file path.
+- `--dry-run` never creates or modifies the file, and never writes to the database.
+- The allowlist file is gitignored.
 
 ### Manual links and ownership
 
@@ -139,8 +154,8 @@ bun run import-warthunder-links
 - No-op rows are skipped.
 - Multiple `main` accounts for one member produce warnings but are not blocked.
 - Existing manual values survive future `import-warthunder-accounts` runs.
-- The same CSV is read as an open-squadron allowlist: adding a row with `wt_id` and a blank `member_id`/`ownership_type` lets an unmatched open-squadron account be imported for later linking.
-- `import-warthunder-accounts` accepts `--links <path>` to use a different allowlist CSV.
+- The same CSV also acts as an open-squadron allowlist: adding a row with `wt_id` and a blank `member_id`/`ownership_type` lets an unmatched open-squadron account be imported for later linking.
+- `import-warthunder-accounts` accepts `--links <path>` to use a different manual-links CSV.
 - `prefill-warthunder-links` refuses to overwrite a populated CSV unless `--force` is passed.
 
 ## Schema Conventions
@@ -159,4 +174,4 @@ bun run typecheck
 bun test
 ```
 
-`output/*.sqlite` is gitignored. The main ERP schema is untouched.
+`output/*.sqlite` and `input/warthunder-open-allowlist.csv` are gitignored. The main ERP schema is untouched.
