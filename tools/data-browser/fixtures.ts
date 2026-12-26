@@ -1,0 +1,217 @@
+import { Database } from 'bun:sqlite'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { DataPaths } from './data'
+
+export function createTempPaths(): { dir: string; paths: DataPaths } {
+  const dir = mkdtempSync(join(tmpdir(), 'cms-data-browser-'))
+  return {
+    dir,
+    paths: {
+      memberDbPath: join(dir, 'members.sqlite'),
+      discordRosterPath: join(dir, 'discord-members.json'),
+      warthunderAccountsPath: join(dir, 'warthunder-accounts.json'),
+    },
+  }
+}
+
+export function writeMemberDb(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true })
+  try {
+    db.exec(`
+      CREATE TABLE members (
+        member_id INTEGER PRIMARY KEY,
+        nickname TEXT NOT NULL,
+        joined_at TEXT
+      );
+      CREATE TABLE nickname_events (
+        nickname_event_id INTEGER PRIMARY KEY,
+        member_id INTEGER NOT NULL REFERENCES members(member_id),
+        nickname TEXT NOT NULL,
+        event_at TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual',
+        recorded_at TEXT NOT NULL,
+        created_by TEXT NOT NULL DEFAULT 'owner'
+      );
+      CREATE TABLE discord_accounts (
+        discord_id TEXT PRIMARY KEY,
+        member_id INTEGER NOT NULL REFERENCES members(member_id),
+        username TEXT NOT NULL,
+        global_name TEXT,
+        server_name TEXT,
+        joined_at TEXT
+      );
+      CREATE TABLE warthunder_accounts (
+        wt_id TEXT PRIMARY KEY,
+        member_id INTEGER REFERENCES members(member_id),
+        username TEXT NOT NULL,
+        ownership_type TEXT NOT NULL DEFAULT 'main'
+          CHECK (ownership_type IN ('main', 'alt', 'borrowed')),
+        squadron TEXT
+          CHECK (squadron IN ('7BOW', '7BOWs', '7BOWr')),
+        squadron_role TEXT,
+        squadron_joined_at TEXT
+      );
+    `)
+
+    db.run('INSERT INTO members (member_id, nickname, joined_at) VALUES (?, ?, ?)', [
+      1,
+      'Alpha',
+      '2024-01-01T00:00:00.000Z',
+    ])
+    db.run('INSERT INTO members (member_id, nickname, joined_at) VALUES (?, ?, ?)', [
+      2,
+      'Bravo',
+      null,
+    ])
+
+    db.run(
+      `INSERT INTO discord_accounts (
+        discord_id, member_id, username, global_name, server_name, joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        '1001',
+        1,
+        'alpha_d',
+        'Alpha Global',
+        'Alpha Server',
+        '2023-12-31T12:00:00.000000+00:00',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_accounts (
+        discord_id, member_id, username, global_name, server_name, joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
+      ['1002', 2, 'bravo_d', null, 'Bravo Server', null],
+    )
+
+    db.run(
+      `INSERT INTO warthunder_accounts (
+        wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '9001',
+        1,
+        'AlphaWT',
+        'main',
+        '7BOW',
+        'Commander',
+        '2022-01-02T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO warthunder_accounts (
+        wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ['9002', null, 'UnlinkedWT', 'alt', '7BOWs', null, '2021-05-05T00:00:00.000Z'],
+    )
+
+    db.run(
+      `INSERT INTO nickname_events (
+        nickname_event_id, member_id, nickname, event_at, source, recorded_at, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [1, 1, 'AlphaOld', '2024-01-01T00:00:00.000Z', 'manual', '2024-01-01T00:00:00.000Z', 'owner'],
+    )
+    db.run(
+      `INSERT INTO nickname_events (
+        nickname_event_id, member_id, nickname, event_at, source, recorded_at, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [2, 1, 'Alpha', '2024-06-01T00:00:00.000Z', 'manual', '2024-06-02T00:00:00.000Z', 'owner'],
+    )
+  } finally {
+    db.close()
+  }
+}
+
+export function writeDiscordJson(path: string): void {
+  writeJson(path, {
+    meta: {
+      guild_id: 'guild-1',
+      guild_name: 'Test Guild',
+      fetched_at: '2026-10-25T00:02:36.926Z',
+      source: 'auto',
+      bot_user_id: 'bot-1',
+      bot_user_name: 'Test Bot',
+      fetched_count: 3,
+      kept_count: 2,
+      bot_count: 1,
+      pending_count: 0,
+      role_filtered_count: 0,
+      required_role_ids: ['role-1'],
+    },
+    members: [
+      {
+        discord_id: '1001',
+        username: 'alpha_d',
+        global_name: 'Alpha Global',
+        server_name: 'Alpha Server',
+        joined_at: '2023-12-31T12:00:00.000000+00:00',
+        matched_role_ids: ['role-1'],
+      },
+      {
+        discord_id: '1002',
+        username: 'bravo_d',
+        global_name: null,
+        server_name: 'Bravo Server',
+        joined_at: null,
+        matched_role_ids: ['role-1'],
+      },
+    ],
+  })
+}
+
+export function writeWarthunderJson(path: string): void {
+  writeJson(path, {
+    meta: {
+      fetched_at: '2026-10-28T12:00:00.000Z',
+      clan_url: 'https://warthunder.com/en/community/claninfo/Test',
+      squadron: '7BOW',
+      clan_name: 'Test Squadron',
+      clan_tag: 'TEST',
+      member_count: 4,
+      processed_count: 4,
+      resolved_count: 2,
+      unresolved_count: 2,
+    },
+    accounts: [
+      {
+        wt_id: '9001',
+        username: 'AlphaWT',
+        squadron: '7BOW',
+        squadron_role: 'Commander',
+        squadron_joined_at: '2022-01-02T00:00:00.000Z',
+      },
+      {
+        wt_id: '9003',
+        username: 'GhostWT',
+        squadron: '7BOW',
+        squadron_role: null,
+        squadron_joined_at: '2023-03-04T00:00:00.000Z',
+      },
+    ],
+    unresolved: [
+      {
+        username: 'Mystery',
+        reason: 'no_exact_match',
+        candidates: [{ wtId: '7777', username: 'MysteryCandidate' }],
+      },
+      {
+        username: 'Broken',
+        reason: 'lookup_failed',
+        candidates: [],
+        error: 'Companion API returned 503.',
+      },
+    ],
+  })
+}
+
+export function writeJson(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(value, null, 2))
+}
+
+export function cleanupTempDir(dir: string): void {
+  rmSync(dir, { recursive: true, force: true })
+}

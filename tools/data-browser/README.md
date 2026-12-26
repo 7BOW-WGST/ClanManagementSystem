@@ -1,0 +1,72 @@
+# Harvest Data Browser
+
+A small, read-only web app for browsing the files produced by the harvest tools. It is a standalone Bun + Hono SSR app and does not use the main PostgreSQL CMS database.
+
+## Setup
+
+```cmd
+cd tools\data-browser
+bun install
+```
+
+## Run
+
+```cmd
+bun run dev
+```
+
+Open `http://127.0.0.1:3001`. The server binds to localhost by default; override with `HOST` and `PORT` if needed.
+
+## Data sources
+
+The browser reads these files directly on each request and never creates or modifies them:
+
+- `tools/member-core/output/members.sqlite` — consolidated members, Discord accounts, War Thunder accounts, and nickname events.
+- `tools/discord-parser/output/discord-members.json` — latest Discord roster snapshot.
+- `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups.
+
+Source files are produced by the existing tools:
+
+```cmd
+cd tools\member-core
+bun run import-discord-roster
+bun run import-nicknames
+bun run import-warthunder-accounts
+```
+
+```cmd
+cd tools\discord-parser
+bun run harvest-members
+```
+
+```cmd
+cd tools\warthunder-parser
+bun run harvest
+```
+
+Missing or unreadable files are shown as an empty or error state in the app instead of stopping the server.
+
+## Pages
+
+| Route | Contents |
+| --- | --- |
+| `/` | Status, counts, harvest timestamps, and links for all three data sources. |
+| `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. |
+| `/members/:id` | Member identity, linked Discord and War Thunder accounts, and nickname history. |
+| `/discord` | Discord harvest metadata and current roster snapshot. |
+| `/warthunder` | War Thunder metadata, resolved accounts, unresolved lookups, and accounts still unlinked in the member database. |
+
+## Notes
+
+- SQLite is opened with `readonly: true`; the app only runs `SELECT` statements.
+- No authentication is implemented. This is a local-only spike; do not expose it beyond localhost.
+- Timestamps are displayed in UTC without timezone conversion.
+- There are no mutations, import triggers, or background jobs. Refresh the page to see updated files.
+
+## Validation
+
+```cmd
+cd tools\data-browser
+bun run typecheck
+bun test
+```

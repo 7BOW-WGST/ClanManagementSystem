@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { createApp } from './app'
+import type { DataPaths } from './data'
+import {
+  cleanupTempDir,
+  createTempPaths,
+  writeDiscordJson,
+  writeMemberDb,
+  writeWarthunderJson,
+} from './fixtures'
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    cleanupTempDir(dir)
+  }
+})
+
+function populatedPaths(): DataPaths {
+  const temp = createTempPaths()
+  tempDirs.push(temp.dir)
+  writeMemberDb(temp.paths.memberDbPath)
+  writeDiscordJson(temp.paths.discordRosterPath)
+  writeWarthunderJson(temp.paths.warthunderAccountsPath)
+  return temp.paths
+}
+
+function missingPaths(): DataPaths {
+  const temp = createTempPaths()
+  tempDirs.push(temp.dir)
+  return temp.paths
+}
+
+describe('overview', () => {
+  test('shows populated sources with links', async () => {
+    const app = createApp(populatedPaths())
+    const response = await app.request('/')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('Harvest data overview')
+    expect(html).toContain('Test Guild')
+    expect(html).toContain('Test Squadron')
+    expect(html).toContain('Browse members')
+    expect(html).toContain('Browse Discord snapshot')
+    expect(html).toContain('Browse War Thunder snapshot')
+    expect(html).toContain('<strong>2</strong> members')
+  })
+
+  test('shows setup guidance for missing sources', async () => {
+    const app = createApp(missingPaths())
+    const response = await app.request('/')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('Not generated yet.')
+    expect(html).toContain('Not harvested yet.')
+    expect(html).toContain('bun run import-discord-roster')
+    expect(html).toContain('bun run harvest-members')
+    expect(html).toContain('bun run harvest')
+  })
+})
+
+describe('members', () => {
+  test('lists members and filters with a GET search', async () => {
+    const app = createApp(populatedPaths())
+
+    const listResponse = await app.request('/members')
+    const listHtml = await listResponse.text()
+    expect(listResponse.status).toBe(200)
+    expect(listHtml).toContain('Alpha')
+    expect(listHtml).toContain('Bravo')
+    expect(listHtml).toContain('AlphaWT (main)')
+    expect(listHtml).toContain('/members/1')
+
+    const searchResponse = await app.request('/members?q=alpha%20global')
+    const searchHtml = await searchResponse.text()
+    expect(searchResponse.status).toBe(200)
+    expect(searchHtml).toContain('1 matching member for &quot;alpha global&quot;')
+    expect(searchHtml).toContain('AlphaWT (main)')
+    expect(searchHtml).not.toContain('/members/2')
+
+    const emptyResponse = await app.request('/members?q=no-such-value')
+    const emptyHtml = await emptyResponse.text()
+    expect(emptyResponse.status).toBe(200)
+    expect(emptyHtml).toContain('No members match this search.')
+  })
+
+  test('renders member detail and returns 404 for missing or invalid IDs', async () => {
+    const app = createApp(populatedPaths())
+
+    const detailResponse = await app.request('/members/1')
+    const detailHtml = await detailResponse.text()
+    expect(detailResponse.status).toBe(200)
+    expect(detailHtml).toContain('Member #1: Alpha')
+    expect(detailHtml).toContain('Alpha Global')
+    expect(detailHtml).toContain('AlphaWT')
+    expect(detailHtml).toContain('Commander')
+    const historyHtml = detailHtml.slice(detailHtml.indexOf('Nickname history'))
+    expect(historyHtml).toContain('AlphaOld')
+    expect(historyHtml.indexOf('>Alpha<')).toBeGreaterThanOrEqual(0)
+    expect(historyHtml.indexOf('>Alpha<')).toBeLessThan(historyHtml.indexOf('AlphaOld'))
+
+    expect((await app.request('/members/999')).status).toBe(404)
+    expect((await app.request('/members/abc')).status).toBe(404)
+    expect((await app.request('/members/0')).status).toBe(404)
+  })
+})
+
+describe('raw snapshots', () => {
+  test('renders Discord roster metadata and entries', async () => {
+    const app = createApp(populatedPaths())
+    const response = await app.request('/discord')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('Discord snapshot')
+    expect(html).toContain('Test Guild')
+    expect(html).toContain('Test Bot')
+    expect(html).toContain('alpha_d')
+    expect(html).toContain('role-1')
+    expect(html).toContain('2026-10-25 00:02:36 UTC')
+  })
+
+  test('renders War Thunder metadata, unresolved lookups, and unlinked member DB accounts', async () => {
+    const app = createApp(populatedPaths())
+    const response = await app.request('/warthunder')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('Test Squadron')
+    expect(html).toContain('AlphaWT')
+    expect(html).toContain('GhostWT')
+    expect(html).toContain('MysteryCandidate (7777)')
+    expect(html).toContain('Companion API returned 503.')
+    expect(html).toContain('Unlinked in member database')
+    expect(html).toContain('UnlinkedWT')
+    expect(html).toContain('9002')
+  })
+})
+
+describe('missing and unreadable sources', () => {
+  test('renders guidance instead of failing when sources are absent', async () => {
+    const app = createApp(missingPaths())
+
+    const members = await app.request('/members')
+    expect(members.status).toBe(200)
+    expect(await members.text()).toContain('member database has not been generated yet')
+
+    const detail = await app.request('/members/1')
+    expect(detail.status).toBe(200)
+    expect(await detail.text()).toContain('member database has not been generated yet')
+
+    const discord = await app.request('/discord')
+    expect(discord.status).toBe(200)
+    expect(await discord.text()).toContain('Discord roster has not been harvested yet')
+
+    const warthunder = await app.request('/warthunder')
+    expect(warthunder.status).toBe(200)
+    const warthunderHtml = await warthunder.text()
+    expect(warthunderHtml).toContain('War Thunder snapshot has not been harvested yet')
+    expect(warthunderHtml).toContain('link status is unavailable')
+  })
+
+  test('renders an error state for malformed snapshot JSON', async () => {
+    const paths = missingPaths()
+    writeFileSync(paths.discordRosterPath, '{ broken', 'utf8')
+    const app = createApp(paths)
+
+    const response = await app.request('/discord')
+    const html = await response.text()
+    expect(response.status).toBe(200)
+    expect(html).toContain('alert-danger')
+    expect(html).toContain('Discord roster')
+  })
+})

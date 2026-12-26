@@ -1,0 +1,222 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { existsSync, writeFileSync } from 'node:fs'
+import {
+  getMemberDetail,
+  listMembers,
+  loadDiscordRoster,
+  loadMemberCounts,
+  loadUnlinkedWarthunderAccounts,
+  loadWarthunderSnapshot,
+  type DataPaths,
+  type SourceResult,
+} from './data'
+import {
+  cleanupTempDir,
+  createTempPaths,
+  writeDiscordJson,
+  writeMemberDb,
+  writeWarthunderJson,
+} from './fixtures'
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    cleanupTempDir(dir)
+  }
+})
+
+function tempPaths(): DataPaths {
+  const temp = createTempPaths()
+  tempDirs.push(temp.dir)
+  return temp.paths
+}
+
+function expectOk<T>(result: SourceResult<T>): T {
+  expect(result.status).toBe('ok')
+  if (result.status !== 'ok') {
+    throw new Error('Expected the data source to load.')
+  }
+  return result.data
+}
+
+describe('loading member database data', () => {
+  test('counts rows and lists linked accounts', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+
+    expect(expectOk(loadMemberCounts(paths))).toEqual({
+      members: 2,
+      discord_accounts: 2,
+      warthunder_accounts: 2,
+      nickname_events: 2,
+    })
+
+    const members = expectOk(listMembers(paths))
+    expect(members.map((member) => member.nickname)).toEqual(['Alpha', 'Bravo'])
+    expect(members[0]?.discord_accounts[0]?.username).toBe('alpha_d')
+    expect(members[0]?.warthunder_accounts[0]?.wt_id).toBe('9001')
+    expect(members[1]?.discord_accounts[0]?.server_name).toBe('Bravo Server')
+    expect(members[1]?.warthunder_accounts).toEqual([])
+  })
+
+  test('searches member nicknames, Discord names, IDs, and War Thunder fields', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+
+    const ids = (query: string): number[] =>
+      expectOk(listMembers(paths, query)).map((member) => member.member_id)
+
+    expect(ids('alpha global')).toEqual([1])
+    expect(ids('  ALPHA server ')).toEqual([1])
+    expect(ids('1002')).toEqual([2])
+    expect(ids('commander')).toEqual([1])
+    expect(ids('9002')).toEqual([])
+    expect(ids('no-such-value')).toEqual([])
+    expect(ids('')).toEqual([1, 2])
+  })
+
+  test('returns member detail with newest-first nickname history', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+
+    const detail = expectOk(getMemberDetail(paths, 1))
+    expect(detail).not.toBeNull()
+    if (detail === null) {
+      return
+    }
+
+    expect(detail.nickname).toBe('Alpha')
+    expect(detail.discord_accounts).toHaveLength(1)
+    expect(detail.warthunder_accounts).toHaveLength(1)
+    expect(detail.warthunder_accounts[0]?.ownership_type).toBe('main')
+    expect(detail.nickname_events.map((event) => event.nickname_event_id)).toEqual([2, 1])
+    expect(expectOk(getMemberDetail(paths, 999))).toBeNull()
+  })
+
+  test('returns War Thunder accounts with no member link', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+
+    const unlinked = expectOk(loadUnlinkedWarthunderAccounts(paths))
+    expect(unlinked.map((account) => account.wt_id)).toEqual(['9002'])
+    expect(unlinked[0]?.ownership_type).toBe('alt')
+  })
+})
+
+describe('loading snapshot files', () => {
+  test('loads Discord and War Thunder snapshot metadata and entries', () => {
+    const paths = tempPaths()
+    writeDiscordJson(paths.discordRosterPath)
+    writeWarthunderJson(paths.warthunderAccountsPath)
+
+    const discord = expectOk(loadDiscordRoster(paths))
+    expect(discord.meta.guild_name).toBe('Test Guild')
+    expect(discord.members).toHaveLength(2)
+    expect(discord.members[1]?.global_name).toBeNull()
+
+    const warthunder = expectOk(loadWarthunderSnapshot(paths))
+    expect(warthunder.meta.clan_name).toBe('Test Squadron')
+    expect(warthunder.accounts).toHaveLength(2)
+    expect(warthunder.unresolved).toHaveLength(2)
+    expect(warthunder.unresolved[0]?.error).toBeNull()
+    expect(warthunder.unresolved[0]?.candidates[0]?.wtId).toBe('7777')
+    expect(warthunder.unresolved[1]?.error).toBe('Companion API returned 503.')
+  })
+})
+
+describe('missing and invalid sources', () => {
+  test('reports missing sources without creating any files', () => {
+    const paths = tempPaths()
+
+    expect(loadMemberCounts(paths)).toEqual({ status: 'missing' })
+    expect(listMembers(paths)).toEqual({ status: 'missing' })
+    expect(getMemberDetail(paths, 1)).toEqual({ status: 'missing' })
+    expect(loadUnlinkedWarthunderAccounts(paths)).toEqual({ status: 'missing' })
+    expect(loadDiscordRoster(paths)).toEqual({ status: 'missing' })
+    expect(loadWarthunderSnapshot(paths)).toEqual({ status: 'missing' })
+
+    expect(existsSync(paths.memberDbPath)).toBe(false)
+    expect(existsSync(paths.discordRosterPath)).toBe(false)
+    expect(existsSync(paths.warthunderAccountsPath)).toBe(false)
+  })
+
+  test('reports malformed JSON and a corrupt member database as errors', () => {
+    const paths = tempPaths()
+    writeFileSync(paths.discordRosterPath, '{ not valid json', 'utf8')
+    writeFileSync(paths.memberDbPath, 'not a sqlite database', 'utf8')
+    writeFileSync(
+      paths.warthunderAccountsPath,
+      JSON.stringify({ meta: {}, accounts: [], unresolved: [] }),
+      'utf8',
+    )
+
+    const discord = loadDiscordRoster(paths)
+    expect(discord.status).toBe('error')
+    if (discord.status === 'error') {
+      expect(discord.message).toContain('Discord roster')
+    }
+
+    const warthunder = loadWarthunderSnapshot(paths)
+    expect(warthunder.status).toBe('error')
+    if (warthunder.status === 'error') {
+      expect(warthunder.message).toContain('War Thunder output: meta.fetched_at')
+    }
+
+    const counts = loadMemberCounts(paths)
+    expect(counts.status).toBe('error')
+    if (counts.status === 'error') {
+      expect(counts.message).toContain('Member database')
+    }
+  })
+
+  test('rejects malformed nested snapshot entries', () => {
+    const paths = tempPaths()
+    writeFileSync(
+      paths.warthunderAccountsPath,
+      JSON.stringify({
+        meta: {
+          fetched_at: '2026-10-28T12:00:00.000Z',
+          clan_url: 'https://example.test/clan',
+          squadron: '7BOW',
+          clan_name: 'Test Squadron',
+          clan_tag: 'TEST',
+          member_count: 1,
+          processed_count: 1,
+          resolved_count: 0,
+          unresolved_count: 1,
+        },
+        accounts: [],
+        unresolved: [
+          {
+            username: 'Mystery',
+            reason: 'no_exact_match',
+            candidates: 'not-an-array',
+          },
+        ],
+      }),
+      'utf8',
+    )
+
+    const result = loadWarthunderSnapshot(paths)
+    expect(result.status).toBe('error')
+    if (result.status === 'error') {
+      expect(result.message).toContain('unresolved[0].candidates must be an array')
+    }
+  })
+})
+
+describe('default data paths', () => {
+  test('point at the sibling harvest tool outputs', async () => {
+    const { defaultDataPaths } = await import('./data')
+    expect(defaultDataPaths.memberDbPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/member-core/output/members.sqlite',
+    )
+    expect(defaultDataPaths.discordRosterPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/discord-parser/output/discord-members.json',
+    )
+    expect(defaultDataPaths.warthunderAccountsPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/warthunder-parser/output/warthunder-accounts.json',
+    )
+  })
+})
