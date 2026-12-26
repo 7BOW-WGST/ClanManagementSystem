@@ -79,12 +79,53 @@ describe('findExactNickname', () => {
     expect(result.exact?.wtId).toBe('42')
   })
 
-  test('fails on malformed payloads', async () => {
+  test('retries network timeouts', async () => {
+    let calls = 0
+    const result = await findExactNickname('Player', {
+      retries: 1,
+      retryDelayMs: 0,
+      fetchImpl: async () => {
+        calls += 1
+        if (calls === 1) {
+          const error = new Error('The operation timed out.')
+          error.name = 'TimeoutError'
+          throw error
+        }
+        return jsonResponse({ '42': 'Player' })
+      },
+    })
+
+    expect(calls).toBe(2)
+    expect(result.exact?.wtId).toBe('42')
+  })
+
+  test('does not retry a 404 response', async () => {
+    let calls = 0
     await expect(
       findExactNickname('Player', {
-        retries: 0,
-        fetchImpl: fetchReturning(['not', 'an', 'object']),
+        retries: 2,
+        retryDelayMs: 0,
+        fetchImpl: async () => {
+          calls += 1
+          return new Response('not found', { status: 404, statusText: 'Not Found' })
+        },
+      }),
+    ).rejects.toThrow('Companion API returned 404 Not Found.')
+    expect(calls).toBe(1)
+  })
+
+  test('fails on malformed payloads without retrying', async () => {
+    let calls = 0
+    await expect(
+      findExactNickname('Player', {
+        retries: 2,
+        retryDelayMs: 0,
+        fetchImpl: async () => {
+          calls += 1
+          return jsonResponse(['not', 'an', 'object'])
+        },
       }),
     ).rejects.toThrow('unexpected payload')
+    expect(calls).toBe(1)
   })
 })

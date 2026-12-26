@@ -2,15 +2,15 @@
   "meta": {
     "guild_id": "526132432655613972",
     "guild_name": "7 Brygada Obrony Wybrzeża WGST",
-    "fetched_at": "2026-10-25T00:02:36.926Z",
+    "fetched_at": "2026-12-26T14:03:17.619Z",
     "source": "auto",
     "bot_user_id": "1563371571840679986",
     "bot_user_name": "7BOW Clan Management Bot",
-    "fetched_count": 315,
+    "fetched_count": 308,
     "kept_count": 180,
     "bot_count": 10,
     "pending_count": 0,
-    "role_filtered_count": 125,
+    "role_filtered_count": 118,
     "required_role_ids": [
       "526133207339368459",
       "827554967103340585"
@@ -33,16 +33,6 @@
       "global_name": "adol_",
       "server_name": "_adol",
       "joined_at": "2022-11-18T18:18:30.778000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "1242469156952080387",
-      "username": "_akser",
-      "global_name": "AKSER",
-      "server_name": null,
-      "joined_at": "2026-06-11T21:04:38.632000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -88,21 +78,11 @@
       ]
     },
     {
-      "discord_id": "1082624370536628274",
-      "username": ".adisekk",
-      "global_name": "Adissek_",
-      "server_name": null,
-      "joined_at": "2026-05-07T15:38:11.088000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "579446744375492628",
-      "username": ".watafak.",
-      "global_name": "Watafak",
-      "server_name": null,
-      "joined_at": "2026-08-04T15:27:44.023000+00:00",
+      "discord_id": "310451360334217217",
+      "username": "alopania",
+      "global_name": "alopania",
+      "server_name": "[HWSM] alopania",
+      "joined_at": "2025-08-16T22:08:14.264000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -140,7 +120,7 @@
     {
       "discord_id": "449985629909024768",
       "username": "adikq",
-      "global_name": "AdiKq",
+      "global_name": "𝐀𝐝𝐢𝐊𝐪",
       "server_name": null,
       "joined_at": "2026-03-18T11:01:38.049000+00:00",
       "matched_role_ids": [
@@ -198,21 +178,21 @@
       ]
     },
     {
-      "discord_id": "1181956878742343744",
-      "username": "melloownt",
-      "global_name": "𝓜𝓮𝓵𝓵𝓸𝓸𝔀",
-      "server_name": "Alex__PL (𝓜𝓮𝓵𝓵𝓸𝓸𝔀)",
-      "joined_at": "2026-05-10T17:32:06.820000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "543185623717249025",
       "username": "alexanderxxii",
       "global_name": "AlexanderXVI",
       "server_name": "AlexanderXVI",
       "joined_at": "2025-08-24T18:39:36.735000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "698990635390206013",
+      "username": "allcon_pl_arek",
+      "global_name": "allcon_PL (Arek)",
+      "server_name": null,
+      "joined_at": "2026-12-07T19:19:11.322000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -418,11 +398,31 @@
       ]
     },
     {
+      "discord_id": "1261354980737155157",
+      "username": "dejvciolo_sigmowo",
+      "global_name": "Crocodiltchiki",
+      "server_name": "Cicho_Ciemny0789 (Dejvcio)",
+      "joined_at": "2025-02-15T09:05:59.363000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
       "discord_id": "683386367526568024",
       "username": "connoren",
       "global_name": "Connoren",
       "server_name": "ConnorEN",
       "joined_at": "2023-09-24T20:08:29.428000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "686313444768612360",
+      "username": "paritas",
+      "global_name": "Paritas",
+      "server_name": "Cyprian0130",
+      "joined_at": "2026-12-02T13:27:24.079000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -463,16 +463,6 @@
       "global_name": "DarkMnich",
       "server_name": null,
       "joined_at": "2022-07-10T18:09:06.359000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "1261354980737155157",
-      "username": "dejvciolo_sigmowo",
-      "global_name": "nscheMotoreckenWerke",
-      "server_name": "DejvcioPL (Dejvid)",
-      "joined_at": "2025-02-15T09:05:59.363000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -550,7 +540,7 @@
     {
       "discord_id": "1408162341719379998",
       "username": "electricradiator",
-      "global_name": "MyPasswordIsVi7mkw!",
+      "global_name": "electricradiator",
       "server_name": "ElectricRadiator",
       "joined_at": "2026-04-19T13:05:22.417000+00:00",
       "matched_role_ids": [
@@ -593,6 +583,16 @@
       "global_name": "Exar",
       "server_name": "Exarino",
       "joined_at": "2022-10-17T14:32:44.549000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "1275478010023378959",
+      "username": "fen04080",
+      "global_name": "Fen",
+      "server_name": "Felicja",
+      "joined_at": "2024-08-20T18:24:17.969000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -658,16 +658,6 @@
       ]
     },
     {
-      "discord_id": "350321529277382659",
-      "username": ".xolox",
-      "global_name": "Xolox",
-      "server_name": "Gometek (Xolox)",
-      "joined_at": "2023-10-11T21:36:54.427000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "494233581468516362",
       "username": "gregory4752",
       "global_name": "Gregory",
@@ -690,7 +680,7 @@
     {
       "discord_id": "1398630662147412069",
       "username": "0friedrich0",
-      "global_name": "Hanz",
+      "global_name": "kpt. ż.ś. mgr inż. HANZ",
       "server_name": "Hanz939",
       "joined_at": "2025-12-13T17:34:16.371000+00:00",
       "matched_role_ids": [
@@ -713,6 +703,16 @@
       "global_name": "Holy Taser",
       "server_name": "Holy_Taser",
       "joined_at": "2022-01-05T22:45:28.885000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "311579243794661376",
+      "username": "holytrain",
+      "global_name": "HolyTrain",
+      "server_name": null,
+      "joined_at": "2025-06-02T08:22:14.502000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -803,16 +803,6 @@
       "global_name": "Bo nie żyje",
       "server_name": "Kacper_8945 (Bo nie żyje)",
       "joined_at": "2024-02-10T22:07:11.467000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "965187706009317406",
-      "username": "ul.smiech",
-      "global_name": "Pierøg",
-      "server_name": "kafromvillage",
-      "joined_at": "2026-04-02T14:05:38.864000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1098,21 +1088,11 @@
       ]
     },
     {
-      "discord_id": "623536420031823882",
-      "username": "maniekpila",
-      "global_name": null,
-      "server_name": null,
-      "joined_at": "2026-06-27T15:08:03.432000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "342386505857368065",
-      "username": "kyanocs",
-      "global_name": "kyano",
-      "server_name": "MarekKowadło",
-      "joined_at": "2026-06-18T19:30:02.789000+00:00",
+      "discord_id": "625041354476617728",
+      "username": "lordcienia",
+      "global_name": "𝖑𝖔𝖗𝖉𝖈𝖎𝖊𝖓𝖎𝖆",
+      "server_name": "lordcienia12308 (lord)",
+      "joined_at": "2021-04-25T00:07:05.199000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1190,7 +1170,7 @@
     {
       "discord_id": "1180210396607561788",
       "username": "wojtek32445",
-      "global_name": "WojciechDeHaller ☦",
+      "global_name": "Wojciech",
       "server_name": "MiggerKiller (Wojciech)",
       "joined_at": "2026-06-20T17:32:29.394000+00:00",
       "matched_role_ids": [
@@ -1211,7 +1191,7 @@
       "discord_id": "248506838465642497",
       "username": "misiocraft12",
       "global_name": "Geralt",
-      "server_name": "misiocraft12 (Geralt)",
+      "server_name": "misiocraft12 (Ej Geralt)",
       "joined_at": "2021-04-23T05:59:41.938000+00:00",
       "matched_role_ids": [
         "526133207339368459"
@@ -1253,6 +1233,16 @@
       "global_name": "LilGore",
       "server_name": "MrGuro85344 (Romek Siekiera)",
       "joined_at": "2021-10-21T21:08:29.594000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "450700303982002198",
+      "username": "mrxss",
+      "global_name": "MRXs",
+      "server_name": null,
+      "joined_at": "2026-02-05T15:15:27.447000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1378,16 +1368,6 @@
       ]
     },
     {
-      "discord_id": "419794465717354498",
-      "username": "piotrekwar",
-      "global_name": "piotrekwar",
-      "server_name": "PKW_Piotrekwar",
-      "joined_at": "2024-08-03T11:05:58.214000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "1077665647590383677",
       "username": "dradzio",
       "global_name": "Dradzio",
@@ -1438,16 +1418,6 @@
       ]
     },
     {
-      "discord_id": "693425192772567132",
-      "username": "przemekpro100",
-      "global_name": "Przemekpro100",
-      "server_name": "przemekpro100",
-      "joined_at": "2024-04-06T14:21:14.749000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "513343951705735170",
       "username": "gustavkellner",
       "global_name": "GustavKellner",
@@ -1468,11 +1438,31 @@
       ]
     },
     {
+      "discord_id": "238651007192662017",
+      "username": "rav5557",
+      "global_name": "RaV",
+      "server_name": "RaV20JWK",
+      "joined_at": "2026-12-13T17:37:24.147000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
       "discord_id": "410806143670288384",
       "username": "ricon313",
       "global_name": "Ricon 313",
       "server_name": "Ricon313",
       "joined_at": "2022-05-03T17:21:46.145000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "232553039297380352",
+      "username": "rixuuu",
+      "global_name": "Rixuuu",
+      "server_name": null,
+      "joined_at": "2026-10-29T10:17:34.425000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1548,6 +1538,26 @@
       ]
     },
     {
+      "discord_id": "859176639787040768",
+      "username": "sreberko.",
+      "global_name": "Sreberko (Piter)",
+      "server_name": null,
+      "joined_at": "2026-12-11T19:38:29.138000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "1044625866333900922",
+      "username": "stachu3000",
+      "global_name": "Fih",
+      "server_name": "stachukrachu",
+      "joined_at": "2026-12-13T17:02:39.530000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
       "discord_id": "842276030793383936",
       "username": "swimmerfilip07",
       "global_name": "SwimmerFilip07",
@@ -1608,21 +1618,21 @@
       ]
     },
     {
-      "discord_id": "1275478010023378959",
-      "username": "fen04080",
-      "global_name": "Fen",
-      "server_name": "Tom (the real one) (Tom Perła)",
-      "joined_at": "2024-08-20T18:24:17.969000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "827083681512030218",
       "username": "tomdir",
       "global_name": "Tomdir",
       "server_name": null,
       "joined_at": "2024-03-14T19:46:29.811000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "378598214246334465",
+      "username": "tomo010",
+      "global_name": "Tomo010",
+      "server_name": null,
+      "joined_at": "2026-12-21T15:38:25.609000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1648,6 +1658,16 @@
       ]
     },
     {
+      "discord_id": "771794868857995335",
+      "username": "kermit4263",
+      "global_name": "kermit",
+      "server_name": "Vector14621",
+      "joined_at": "2026-11-01T21:02:06.608000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
       "discord_id": "463436608620724225",
       "username": "ventlej",
       "global_name": "Ventlej",
@@ -1663,26 +1683,6 @@
       "global_name": "VoTizpl",
       "server_name": null,
       "joined_at": "2025-11-30T09:16:10.267000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "278928003936026635",
-      "username": "wargroy",
-      "global_name": "Wargroy",
-      "server_name": "Wargroy",
-      "joined_at": "2024-12-16T17:31:16.623000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
-      "discord_id": "989131867116695552",
-      "username": "weksik_",
-      "global_name": "Weks",
-      "server_name": "WekspL (Vex)",
-      "joined_at": "2022-11-27T16:36:40.939000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1728,11 +1728,11 @@
       ]
     },
     {
-      "discord_id": "986275122149224468",
-      "username": "wrobel_ok",
-      "global_name": "Wrobel",
-      "server_name": null,
-      "joined_at": "2024-10-30T16:48:42.438000+00:00",
+      "discord_id": "854745750072197141",
+      "username": "wolodia77",
+      "global_name": "wolodia77",
+      "server_name": "wolodia_PL (Adrian)",
+      "joined_at": "2026-12-11T19:38:44.094000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1758,21 +1758,21 @@
       ]
     },
     {
-      "discord_id": "373911388575236096",
-      "username": "xname",
-      "global_name": "Xname",
-      "server_name": "Xname17612",
-      "joined_at": "2024-01-16T21:33:30.212000+00:00",
+      "discord_id": "431863954785173510",
+      "username": "jarasss.",
+      "global_name": null,
+      "server_name": "xjarasssx",
+      "joined_at": "2026-12-11T19:38:35.828000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
     },
     {
-      "discord_id": "360859352673943552",
-      "username": "yoshiho",
-      "global_name": "Yoshiho",
-      "server_name": null,
-      "joined_at": "2026-07-30T13:08:19.693000+00:00",
+      "discord_id": "373911388575236096",
+      "username": "xname",
+      "global_name": "Xname",
+      "server_name": "Xname17612",
+      "joined_at": "2024-01-16T21:33:30.212000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1798,11 +1798,11 @@
       ]
     },
     {
-      "discord_id": "349640051346374666",
-      "username": "memento2198",
+      "discord_id": "1551695791683403840",
+      "username": "mementoo0014",
       "global_name": "Memento",
-      "server_name": "Zero_Dwa_ExE",
-      "joined_at": "2021-04-23T14:07:57.633000+00:00",
+      "server_name": "Zero_Dwa_Exe",
+      "joined_at": "2026-09-21T21:43:21.570000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]

@@ -8,6 +8,7 @@ import { loadConfig } from './config'
 interface CliOptions {
   limit?: number
   refresh: boolean
+  rosterOnly: boolean
   delayMs?: number
   output?: string
   help: boolean
@@ -21,7 +22,13 @@ interface WtAccount {
   squadron_joined_at: string
 }
 
-type UnresolvedReason = 'no_exact_match' | 'ambiguous_exact_match' | 'lookup_failed'
+type UnresolvedReason =
+  | 'no_exact_match'
+  | 'ambiguous_exact_match'
+  | 'lookup_failed'
+  | 'lookup_skipped'
+
+const MAX_CONSECUTIVE_LOOKUP_FAILURES = 3
 
 interface UnresolvedMember {
   username: string
@@ -53,6 +60,7 @@ Harvest the War Thunder squadron roster and resolve account IDs.
 Options:
   --limit <n>       Process at most n members (smoke testing)
   --refresh         Ignore the nickname ID cache
+  --roster-only     Skip companion API lookups (cached IDs are still reused)
   --delay-ms <n>    Delay between companion API lookups
   --output <path>   Override the JSON output path
   -h, --help        Show this help
@@ -81,7 +89,7 @@ function nonNegativeInteger(raw: string | undefined, flag: string): number {
 }
 
 function parseCli(argv: string[]): CliOptions {
-  const options: CliOptions = { refresh: false, help: false }
+  const options: CliOptions = { refresh: false, rosterOnly: false, help: false }
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
@@ -92,6 +100,9 @@ function parseCli(argv: string[]): CliOptions {
         break
       case '--refresh':
         options.refresh = true
+        break
+      case '--roster-only':
+        options.rosterOnly = true
         break
       case '--delay-ms':
         index += 1
@@ -128,6 +139,7 @@ async function main(): Promise<void> {
     cli.output === undefined ? config.outputPath : resolve(process.cwd(), cli.output)
   const delayMs = cli.delayMs ?? config.searchDelayMs
 
+  console.log(`Fetching clan page: ${config.clanUrl}`)
   const html = await fetchClanPage(
     config.clanUrl,
     config.requestTimeoutMs,
@@ -137,16 +149,25 @@ async function main(): Promise<void> {
   const selected = page.members.slice(0, cli.limit)
   const fetchedAt = new Date().toISOString()
 
+  console.log(
+    cli.rosterOnly
+      ? `Parsed ${page.members.length} squadron members; roster-only mode, skipping companion API lookups for ${selected.length} selected members.`
+      : `Parsed ${page.members.length} squadron members; resolving account IDs for ${selected.length} selected members.`,
+  )
+
   const cache = new WtCache(config.cachePath)
   const accounts: WtAccount[] = []
   const unresolved: UnresolvedMember[] = []
   let apiCalls = 0
+  let processed = 0
+  let consecutiveLookupFailures = 0
 
   try {
     cache.upsertClanMembers(config.squadronCode, page.members, fetchedAt)
 
     for (const member of selected) {
       let wtId: string | null = null
+      let outcome = ''
 
       if (!cli.refresh) {
         const cached = cache.getCachedId(member.username)
@@ -155,41 +176,71 @@ async function main(): Promise<void> {
         }
       }
 
-      if (wtId === null) {
+      if (wtId !== null) {
+        outcome = `cached WT ID ${wtId}`
+      } else if (cli.rosterOnly) {
+        unresolved.push({
+          username: member.username,
+          reason: 'lookup_skipped',
+          candidates: [],
+        })
+        outcome = 'skipped lookup (roster-only)'
+      } else {
         if (apiCalls > 0 && delayMs > 0) {
           await Bun.sleep(delayMs)
         }
         apiCalls += 1
+        console.log(`[${processed + 1}/${selected.length}] ${member.username}: looking up WT ID...`)
 
         try {
           const result = await findExactNickname(member.username, {
             timeoutMs: config.requestTimeoutMs,
             userAgent: config.userAgent,
           })
+          consecutiveLookupFailures = 0
 
           if (result.exact !== null) {
             wtId = result.exact.wtId
             cache.setCachedId(member.username, wtId, result.exact.username, new Date().toISOString())
+            outcome = `resolved to WT ID ${wtId}`
           } else if (result.exactMatches.length > 1) {
             unresolved.push({
               username: member.username,
               reason: 'ambiguous_exact_match',
               candidates: result.exactMatches,
             })
+            outcome = `unresolved (ambiguous_exact_match, ${result.exactMatches.length} exact matches)`
           } else {
             unresolved.push({
               username: member.username,
               reason: 'no_exact_match',
               candidates: result.candidates.slice(0, 10),
             })
+            outcome = 'unresolved (no_exact_match)'
           }
         } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          consecutiveLookupFailures += 1
           unresolved.push({
             username: member.username,
             reason: 'lookup_failed',
             candidates: [],
-            error: error instanceof Error ? error.message : String(error),
+            error: message,
           })
+          processed += 1
+          console.log(
+            `[${processed}/${selected.length}] ${member.username}: lookup failed ` +
+              `(${consecutiveLookupFailures}/${MAX_CONSECUTIVE_LOOKUP_FAILURES}): ${message}`,
+          )
+
+          if (consecutiveLookupFailures >= MAX_CONSECUTIVE_LOOKUP_FAILURES) {
+            const detail = message.endsWith('.') ? message : `${message}.`
+            throw new Error(
+              `Aborting after ${consecutiveLookupFailures} consecutive companion lookup failures. ` +
+                `Last error: ${detail} Successful lookups remain cached; rerun later or use --roster-only.`,
+            )
+          }
+          continue
         }
       }
 
@@ -203,13 +254,8 @@ async function main(): Promise<void> {
         })
       }
 
-      const processed = accounts.length + unresolved.length
-      if (processed % 20 === 0 || processed === selected.length) {
-        console.log(
-          `processed ${processed}/${selected.length} ` +
-            `resolved=${accounts.length} unresolved=${unresolved.length}`,
-        )
-      }
+      processed += 1
+      console.log(`[${processed}/${selected.length}] ${member.username}: ${outcome}`)
     }
 
     const output: WtOutput = {

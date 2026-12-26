@@ -46,9 +46,19 @@ Useful options:
 
 ```cmd
 bun run harvest --refresh          # ignore nickname cache
+bun run harvest --roster-only      # skip companion lookups, reuse cached IDs only
 bun run harvest --delay-ms 500     # slower companion API requests
 bun run harvest --output .\output\warthunder-accounts.json
 ```
+
+Use `--roster-only` when the companion endpoint is unavailable: it still fetches and caches the squadron roster and writes the output JSON, but members without a cached ID are recorded with reason `lookup_skipped` instead of being looked up.
+
+### Timeouts and failure handling
+
+- `WT_REQUEST_TIMEOUT_MS` applies to each individual request attempt.
+- Network errors, timeouts, `429`, and `5xx` responses are retried.
+- `404` and other non-retryable `4xx` responses fail the lookup immediately.
+- The harvest prints progress for each member and aborts after 3 consecutive lookup failures rather than processing the whole roster. Successful lookups remain in the nickname cache for the next run.
 
 ## Output
 
@@ -88,7 +98,7 @@ bun run harvest --output .\output\warthunder-accounts.json
 
 - Only exact, case-sensitive nickname matches become accounts.
 - `DD.MM.YYYY` clan dates are converted to full ISO 8601 UTC timestamps.
-- Unresolved entries include `no_exact_match`, `ambiguous_exact_match`, or `lookup_failed`.
+- Unresolved entries include `no_exact_match`, `ambiguous_exact_match`, `lookup_failed`, or `lookup_skipped`.
 - Candidate lists are included to help resolve names manually.
 
 ## Cache
