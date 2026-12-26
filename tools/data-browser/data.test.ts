@@ -116,11 +116,21 @@ describe('loading snapshot files', () => {
     expect(discord.members[1]?.global_name).toBeNull()
 
     const warthunder = expectOk(loadWarthunderSnapshot(paths))
-    expect(warthunder.meta.clan_name).toBe('Test Squadron')
+    expect(warthunder.meta.fetched_at).toBe('2026-10-28T12:00:00.000Z')
+    expect(warthunder.meta.squadrons.map((squadron) => squadron.squadron)).toEqual([
+      '7BOW',
+      '7BOWr',
+    ])
+    expect(warthunder.meta.squadrons[0]?.clan_name).toBe('Test Squadron')
+    expect(warthunder.meta.squadrons[1]?.clan_name).toBe('Test Reserve')
+    expect(warthunder.meta.resolved_count).toBe(2)
     expect(warthunder.accounts).toHaveLength(2)
+    expect(warthunder.accounts[1]?.squadron).toBe('7BOWr')
     expect(warthunder.unresolved).toHaveLength(2)
+    expect(warthunder.unresolved[0]?.squadron).toBe('7BOW')
     expect(warthunder.unresolved[0]?.error).toBeNull()
     expect(warthunder.unresolved[0]?.candidates[0]?.wtId).toBe('7777')
+    expect(warthunder.unresolved[1]?.squadron).toBe('7BOWr')
     expect(warthunder.unresolved[1]?.error).toBe('Companion API returned 503.')
   })
 })
@@ -160,7 +170,7 @@ describe('missing and invalid sources', () => {
     const warthunder = loadWarthunderSnapshot(paths)
     expect(warthunder.status).toBe('error')
     if (warthunder.status === 'error') {
-      expect(warthunder.message).toContain('War Thunder output: meta.fetched_at')
+      expect(warthunder.message).toContain('War Thunder output: meta.squadrons must be an array')
     }
 
     const counts = loadMemberCounts(paths)
@@ -177,10 +187,18 @@ describe('missing and invalid sources', () => {
       JSON.stringify({
         meta: {
           fetched_at: '2026-10-28T12:00:00.000Z',
-          clan_url: 'https://example.test/clan',
-          squadron: '7BOW',
-          clan_name: 'Test Squadron',
-          clan_tag: 'TEST',
+          squadrons: [
+            {
+              squadron: '7BOW',
+              clan_url: 'https://example.test/clan',
+              clan_name: 'Test Squadron',
+              clan_tag: 'TEST',
+              member_count: 1,
+              processed_count: 1,
+              resolved_count: 0,
+              unresolved_count: 1,
+            },
+          ],
           member_count: 1,
           processed_count: 1,
           resolved_count: 0,
@@ -189,6 +207,7 @@ describe('missing and invalid sources', () => {
         accounts: [],
         unresolved: [
           {
+            squadron: '7BOW',
             username: 'Mystery',
             reason: 'no_exact_match',
             candidates: 'not-an-array',

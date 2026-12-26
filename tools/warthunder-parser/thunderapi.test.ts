@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { FetchLike } from './lookup'
-import { DEFAULT_THUNDERAPI_URL, findExactNickname } from './thunderapi'
+import {
+  DEFAULT_THUNDERAPI_URL,
+  findClanMemberIds,
+  findExactNickname,
+} from './thunderapi'
 
 const NO_MATCH_DETAIL = 'Unknown error, remove the spaces from the queried name'
 
@@ -192,5 +196,40 @@ describe('findExactNickname with ThunderAPI', () => {
       }),
     ).rejects.toThrow('unexpected payload')
     expect(calls).toBe(1)
+  })
+})
+
+describe('findClanMemberIds', () => {
+  test('maps exact clan members when nickname search misses them', async () => {
+    let requestedUrl = ''
+    const memberIds = await findClanMemberIds('7BOW - Dywizjon Rezerwowy', {
+      fetchImpl: async (input) => {
+        requestedUrl = input instanceof Request ? input.url : String(input)
+        return jsonResponse([
+          { name: 'Other Squadron', members: [{ uid: '1', nickname: 'Other' }] },
+          {
+            name: '7BOW - Dywizjon Rezerwowy',
+            members: [
+              { uid: '124656245', nickname: 'Jezyk885' },
+              { uid: '18609060', nickname: 'Mial12' },
+            ],
+          },
+        ])
+      },
+    })
+
+    expect(requestedUrl).toBe(
+      `${DEFAULT_THUNDERAPI_URL}/v1/clans/search?clanName=7BOW%20-%20Dywizjon%20Rezerwowy`,
+    )
+    expect(memberIds.get('Mial12')).toBe('18609060')
+    expect(memberIds.has('Other')).toBe(false)
+  })
+
+  test('returns an empty map when the exact clan name is absent', async () => {
+    const memberIds = await findClanMemberIds('Missing Squadron', {
+      fetchImpl: fetchReturning([{ name: 'Other Squadron', members: [] }]),
+    })
+
+    expect(memberIds.size).toBe(0)
   })
 })

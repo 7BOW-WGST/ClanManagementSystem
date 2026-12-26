@@ -5,7 +5,10 @@ import { fetchClanPage, parseClanPage } from './clan-page'
 import { findExactNickname as findCompanionNickname } from './companion'
 import { loadConfig, type WtConfig } from './config'
 import type { NicknameLookupResult, WtCandidate } from './lookup'
-import { findExactNickname as findThunderApiNickname } from './thunderapi'
+import {
+  findClanMemberIds,
+  findExactNickname as findThunderApiNickname,
+} from './thunderapi'
 
 interface CliOptions {
   limit?: number
@@ -33,19 +36,28 @@ type UnresolvedReason =
 const MAX_CONSECUTIVE_LOOKUP_FAILURES = 3
 
 interface UnresolvedMember {
+  squadron: string
   username: string
   reason: UnresolvedReason
   candidates: WtCandidate[]
   error?: string
 }
 
+interface WtSquadronMeta {
+  squadron: string
+  clan_url: string
+  clan_name: string
+  clan_tag: string
+  member_count: number
+  processed_count: number
+  resolved_count: number
+  unresolved_count: number
+}
+
 interface WtOutput {
   meta: {
     fetched_at: string
-    clan_url: string
-    squadron: string
-    clan_name: string
-    clan_tag: string
+    squadrons: WtSquadronMeta[]
     member_count: number
     processed_count: number
     resolved_count: number
@@ -57,10 +69,11 @@ interface WtOutput {
 
 const HELP = `Usage: bun run harvest [options]
 
-Harvest the War Thunder squadron roster and resolve account IDs.
+Harvest the War Thunder squadron rosters and resolve account IDs.
+Squadrons are selected with WT_SQUADRONS (default: 7BOW,7BOWr).
 
 Options:
-  --limit <n>       Process at most n members (smoke testing)
+  --limit <n>       Process at most n members per squadron (smoke testing)
   --refresh         Ignore the nickname ID cache
   --roster-only     Skip lookup API requests (cached IDs are still reused)
   --delay-ms <n>    Delay between lookup API requests
@@ -159,22 +172,8 @@ async function main(): Promise<void> {
   const outputPath =
     cli.output === undefined ? config.outputPath : resolve(process.cwd(), cli.output)
   const delayMs = cli.delayMs ?? config.searchDelayMs
-
-  console.log(`Fetching clan page: ${config.clanUrl}`)
-  const html = await fetchClanPage(
-    config.clanUrl,
-    config.requestTimeoutMs,
-    config.userAgent,
-  )
-  const page = parseClanPage(html, config.clanUrl)
-  const selected = page.members.slice(0, cli.limit)
   const fetchedAt = new Date().toISOString()
 
-  console.log(
-    cli.rosterOnly
-      ? `Parsed ${page.members.length} squadron members; roster-only mode, skipping lookup API requests for ${selected.length} selected members.`
-      : `Parsed ${page.members.length} squadron members; resolving account IDs for ${selected.length} selected members.`,
-  )
   if (!cli.rosterOnly) {
     console.log(
       config.lookupProvider === 'companion'
@@ -186,115 +185,228 @@ async function main(): Promise<void> {
   const cache = new WtCache(config.cachePath)
   const accounts: WtAccount[] = []
   const unresolved: UnresolvedMember[] = []
+  const squadronMetas: WtSquadronMeta[] = []
+  const seenAccountIds = new Set<string>()
   let apiCalls = 0
-  let processed = 0
-  let consecutiveLookupFailures = 0
+  let parsedMembersTotal = 0
 
   try {
-    cache.upsertClanMembers(config.squadronCode, page.members, fetchedAt)
+    for (const target of config.squadrons) {
+      console.log(`Fetching clan page (${target.code}): ${target.clanUrl}`)
+      const html = await fetchClanPage(
+        target.clanUrl,
+        config.requestTimeoutMs,
+        config.userAgent,
+      )
+      const page = parseClanPage(html, target.clanUrl)
+      const selected = page.members.slice(0, cli.limit)
+      parsedMembersTotal += page.members.length
 
-    for (const member of selected) {
-      let wtId: string | null = null
-      let outcome = ''
+      console.log(
+        cli.rosterOnly
+          ? `Parsed ${page.members.length} squadron members from ${target.code}; roster-only mode, skipping lookup API requests for ${selected.length} selected members.`
+          : `Parsed ${page.members.length} squadron members from ${target.code}; resolving account IDs for ${selected.length} selected members.`,
+      )
 
-      if (!cli.refresh) {
-        const cached = cache.getCachedId(member.username)
-        if (cached !== null) {
-          wtId = cached.wtId
-        }
-      }
+      cache.upsertClanMembers(target.code, page.members, fetchedAt)
 
-      if (wtId !== null) {
-        outcome = `cached WT ID ${wtId}`
-      } else if (cli.rosterOnly) {
-        unresolved.push({
-          username: member.username,
-          reason: 'lookup_skipped',
-          candidates: [],
-        })
-        outcome = 'skipped lookup (roster-only)'
-      } else {
-        if (apiCalls > 0 && delayMs > 0) {
-          await Bun.sleep(delayMs)
-        }
-        apiCalls += 1
-        console.log(`[${processed + 1}/${selected.length}] ${member.username}: looking up WT ID...`)
+      const accountCountBefore = accounts.length
+      const unresolvedCountBefore = unresolved.length
+      let processed = 0
+      let consecutiveLookupFailures = 0
 
-        try {
-          const result = await lookupNickname(member.username, config)
-          consecutiveLookupFailures = 0
+      for (const member of selected) {
+        let wtId: string | null = null
+        let outcome = ''
 
-          if (result.exact !== null) {
-            wtId = result.exact.wtId
-            cache.setCachedId(member.username, wtId, result.exact.username, new Date().toISOString())
-            outcome = `resolved to WT ID ${wtId}`
-          } else if (result.exactMatches.length > 1) {
-            unresolved.push({
-              username: member.username,
-              reason: 'ambiguous_exact_match',
-              candidates: result.exactMatches,
-            })
-            outcome = `unresolved (ambiguous_exact_match, ${result.exactMatches.length} exact matches)`
-          } else {
-            unresolved.push({
-              username: member.username,
-              reason: 'no_exact_match',
-              candidates: result.candidates.slice(0, 10),
-            })
-            outcome = 'unresolved (no_exact_match)'
+        if (!cli.refresh) {
+          const cached = cache.getCachedId(member.username)
+          if (cached !== null) {
+            wtId = cached.wtId
           }
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          consecutiveLookupFailures += 1
+        }
+
+        if (wtId !== null) {
+          outcome = `cached WT ID ${wtId}`
+        } else if (cli.rosterOnly) {
           unresolved.push({
+            squadron: target.code,
             username: member.username,
-            reason: 'lookup_failed',
+            reason: 'lookup_skipped',
             candidates: [],
-            error: message,
           })
-          processed += 1
+          outcome = 'skipped lookup (roster-only)'
+        } else {
+          if (apiCalls > 0 && delayMs > 0) {
+            await Bun.sleep(delayMs)
+          }
+          apiCalls += 1
           console.log(
-            `[${processed}/${selected.length}] ${member.username}: lookup failed ` +
-              `(${consecutiveLookupFailures}/${MAX_CONSECUTIVE_LOOKUP_FAILURES}): ${message}`,
+            `[${target.code} ${processed + 1}/${selected.length}] ${member.username}: looking up WT ID...`,
           )
 
-          if (consecutiveLookupFailures >= MAX_CONSECUTIVE_LOOKUP_FAILURES) {
-            const detail = message.endsWith('.') ? message : `${message}.`
-            throw new Error(
-              `Aborting after ${consecutiveLookupFailures} consecutive lookup failures. ` +
-                `Last error: ${detail} Successful lookups remain cached; rerun later or use --roster-only.`,
+          try {
+            const result = await lookupNickname(member.username, config)
+            consecutiveLookupFailures = 0
+
+            if (result.exact !== null) {
+              wtId = result.exact.wtId
+              cache.setCachedId(
+                member.username,
+                wtId,
+                result.exact.username,
+                new Date().toISOString(),
+              )
+              outcome = `resolved to WT ID ${wtId}`
+            } else if (result.exactMatches.length > 1) {
+              unresolved.push({
+                squadron: target.code,
+                username: member.username,
+                reason: 'ambiguous_exact_match',
+                candidates: result.exactMatches,
+              })
+              outcome = `unresolved (ambiguous_exact_match, ${result.exactMatches.length} exact matches)`
+            } else {
+              unresolved.push({
+                squadron: target.code,
+                username: member.username,
+                reason: 'no_exact_match',
+                candidates: result.candidates.slice(0, 10),
+              })
+              outcome = 'unresolved (no_exact_match)'
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            consecutiveLookupFailures += 1
+            unresolved.push({
+              squadron: target.code,
+              username: member.username,
+              reason: 'lookup_failed',
+              candidates: [],
+              error: message,
+            })
+            processed += 1
+            console.log(
+              `[${target.code} ${processed}/${selected.length}] ${member.username}: lookup failed ` +
+                `(${consecutiveLookupFailures}/${MAX_CONSECUTIVE_LOOKUP_FAILURES}): ${message}`,
             )
+
+            if (consecutiveLookupFailures >= MAX_CONSECUTIVE_LOOKUP_FAILURES) {
+              const detail = message.endsWith('.') ? message : `${message}.`
+              throw new Error(
+                `Aborting after ${consecutiveLookupFailures} consecutive lookup failures. ` +
+                  `Last error: ${detail} Successful lookups remain cached; rerun later or use --roster-only.`,
+              )
+            }
+            continue
           }
-          continue
+        }
+
+        if (wtId !== null) {
+          if (seenAccountIds.has(wtId)) {
+            console.warn(
+              `Skipping duplicate WT ID ${wtId} (${member.username}) in ${target.code}; already recorded in an earlier squadron.`,
+            )
+          } else {
+            seenAccountIds.add(wtId)
+            accounts.push({
+              wt_id: wtId,
+              username: member.username,
+              squadron: target.code,
+              squadron_role: member.squadronRole,
+              squadron_joined_at: member.squadronJoinedAt,
+            })
+          }
+        }
+
+        processed += 1
+        console.log(`[${target.code} ${processed}/${selected.length}] ${member.username}: ${outcome}`)
+      }
+
+      if (!cli.rosterOnly && config.lookupProvider === 'thunderapi') {
+        const missed = unresolved.filter(
+          (item) => item.squadron === target.code && item.reason === 'no_exact_match',
+        )
+        if (missed.length > 0) {
+          try {
+            const clanMemberIds = await findClanMemberIds(page.clanName, {
+              baseUrl: config.thunderApiUrl,
+              token: config.thunderApiToken,
+              timeoutMs: config.requestTimeoutMs,
+              userAgent: config.userAgent,
+            })
+            const selectedByUsername = new Map<string, (typeof selected)[number]>()
+            for (const member of selected) {
+              selectedByUsername.set(member.username, member)
+            }
+
+            const resolvedEntries = new Set<UnresolvedMember>()
+            for (const item of missed) {
+              const wtId = clanMemberIds.get(item.username)
+              const member = selectedByUsername.get(item.username)
+              if (wtId === undefined || member === undefined) {
+                continue
+              }
+
+              resolvedEntries.add(item)
+              if (seenAccountIds.has(wtId)) {
+                console.warn(
+                  `Skipping duplicate WT ID ${wtId} (${item.username}) in ${target.code}; already recorded in an earlier squadron.`,
+                )
+              } else {
+                seenAccountIds.add(wtId)
+                accounts.push({
+                  wt_id: wtId,
+                  username: member.username,
+                  squadron: target.code,
+                  squadron_role: member.squadronRole,
+                  squadron_joined_at: member.squadronJoinedAt,
+                })
+              }
+              cache.setCachedId(item.username, wtId, member.username, new Date().toISOString())
+              console.log(
+                `[${target.code}] ${item.username}: resolved via clan roster fallback to WT ID ${wtId}`,
+              )
+            }
+
+            if (resolvedEntries.size > 0) {
+              for (let index = unresolved.length - 1; index >= 0; index -= 1) {
+                const entry = unresolved[index]
+                if (entry !== undefined && resolvedEntries.has(entry)) {
+                  unresolved.splice(index, 1)
+                }
+              }
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            console.warn(`Clan roster fallback unavailable for ${target.code}: ${message}`)
+          }
         }
       }
 
-      if (wtId !== null) {
-        accounts.push({
-          wt_id: wtId,
-          username: member.username,
-          squadron: config.squadronCode,
-          squadron_role: member.squadronRole,
-          squadron_joined_at: member.squadronJoinedAt,
-        })
-      }
-
-      processed += 1
-      console.log(`[${processed}/${selected.length}] ${member.username}: ${outcome}`)
-    }
-
-    const output: WtOutput = {
-      meta: {
-        fetched_at: fetchedAt,
-        clan_url: config.clanUrl,
-        squadron: config.squadronCode,
+      squadronMetas.push({
+        squadron: target.code,
+        clan_url: target.clanUrl,
         clan_name: page.clanName,
         clan_tag: page.clanTag,
         member_count: page.memberCount,
         processed_count: selected.length,
-        resolved_count: accounts.length,
-        unresolved_count: unresolved.length,
-      },
+        resolved_count: accounts.length - accountCountBefore,
+        unresolved_count: unresolved.length - unresolvedCountBefore,
+      })
+    }
+
+    const meta = {
+      fetched_at: fetchedAt,
+      squadrons: squadronMetas,
+      member_count: squadronMetas.reduce((sum, squadron) => sum + squadron.member_count, 0),
+      processed_count: squadronMetas.reduce((sum, squadron) => sum + squadron.processed_count, 0),
+      resolved_count: accounts.length,
+      unresolved_count: unresolved.length,
+    }
+
+    const output: WtOutput = {
+      meta,
       accounts,
       unresolved,
     }
@@ -304,8 +416,9 @@ async function main(): Promise<void> {
 
     console.log(`War Thunder accounts written to ${outputPath}`)
     console.log(
-      `parsed=${page.members.length} processed=${selected.length} ` +
-        `resolved=${accounts.length} unresolved=${unresolved.length} ` +
+      `squadrons=${config.squadrons.map((squadron) => squadron.code).join(',')} ` +
+        `parsed=${parsedMembersTotal} processed=${meta.processed_count} ` +
+        `resolved=${meta.resolved_count} unresolved=${meta.unresolved_count} ` +
         `api_calls=${apiCalls}`,
     )
   } finally {

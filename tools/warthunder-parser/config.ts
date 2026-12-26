@@ -1,10 +1,15 @@
 import { isAbsolute, resolve } from 'node:path'
 
 export type LookupProvider = 'thunderapi' | 'companion'
+export type WtSquadronCode = '7BOW' | '7BOWr'
+
+export interface WtSquadronTarget {
+  code: WtSquadronCode
+  clanUrl: string
+}
 
 export interface WtConfig {
-  clanUrl: string
-  squadronCode: '7BOW' | '7BOWs' | '7BOWr'
+  squadrons: WtSquadronTarget[]
   lookupProvider: LookupProvider
   thunderApiUrl: string
   thunderApiToken: string | null
@@ -79,26 +84,42 @@ function localPath(value: string | undefined, fallback: string): string {
   return isAbsolute(path) ? path : resolve(toolDir, path)
 }
 
-function resolveClanUrl(value: string | undefined): string {
-  const raw = value?.trim() || 'https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza'
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new Error('WT_CLAN_URL must be a valid URL.')
-  }
-  if (url.protocol !== 'https:') {
-    throw new Error('WT_CLAN_URL must use https.')
-  }
-  return raw
+const SQUADRON_CLAN_URLS: Record<WtSquadronCode, string> = {
+  '7BOW': 'https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza',
+  '7BOWr': 'https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rezerwowy',
 }
 
-function resolveSquadronCode(value: string | undefined): WtConfig['squadronCode'] {
-  const raw = value?.trim() || '7BOW'
-  if (raw === '7BOW' || raw === '7BOWs' || raw === '7BOWr') {
-    return raw
+function isSquadronCode(value: string): value is WtSquadronCode {
+  return value === '7BOW' || value === '7BOWr'
+}
+
+function resolveSquadrons(value: string | undefined): WtSquadronTarget[] {
+  const raw = value?.trim() || '7BOW,7BOWr'
+  const codes: WtSquadronCode[] = []
+
+  for (const entry of raw.split(',')) {
+    const code = entry.trim()
+    if (code === '') {
+      continue
+    }
+    if (!isSquadronCode(code)) {
+      throw new Error(
+        `WT_SQUADRONS must be a comma-separated list of 7BOW and 7BOWr (got "${raw}").`,
+      )
+    }
+    if (!codes.includes(code)) {
+      codes.push(code)
+    }
   }
-  throw new Error('WT_SQUADRON_CODE must be one of 7BOW, 7BOWs, 7BOWr.')
+
+  if (codes.length === 0) {
+    throw new Error('WT_SQUADRONS must select at least one of 7BOW and 7BOWr.')
+  }
+
+  return codes.map((code) => ({
+    code,
+    clanUrl: SQUADRON_CLAN_URLS[code],
+  }))
 }
 
 function resolveLookupProvider(value: string | undefined): LookupProvider {
@@ -127,8 +148,7 @@ export async function loadConfig(): Promise<WtConfig> {
   await loadLocalEnv()
 
   return {
-    clanUrl: resolveClanUrl(process.env.WT_CLAN_URL),
-    squadronCode: resolveSquadronCode(process.env.WT_SQUADRON_CODE),
+    squadrons: resolveSquadrons(process.env.WT_SQUADRONS),
     lookupProvider: resolveLookupProvider(process.env.WT_LOOKUP_PROVIDER),
     thunderApiUrl: resolveHttpUrl(
       'WT_THUNDERAPI_URL',

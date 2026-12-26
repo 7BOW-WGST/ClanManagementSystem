@@ -1,6 +1,6 @@
 # War Thunder Roster Harvester
 
-A standalone Bun tool that scrapes the 7BOW squadron page and resolves War Thunder account IDs through ThunderAPI's user-search endpoint.
+A standalone Bun tool that scrapes the 7BOW and 7BOWr reserve squadron pages and resolves War Thunder account IDs through ThunderAPI's user-search endpoint.
 
 It does **not** use the replay page and does not require a Gaijin login.
 
@@ -38,6 +38,18 @@ bun run probe-companion SomeNickname
 
 The probe makes one request with an 8-second timeout and exits with code 0 only if the endpoint responds. If it recovers, set `WT_LOOKUP_PROVIDER=companion`.
 
+## Squadrons
+
+```dotenv
+WT_SQUADRONS=7BOW,7BOWr
+```
+
+- `7BOW` — `7 Brygada Obrony Wybrzeza`
+- `7BOWr` — `7BOW - Dywizjon Rezerwowy` (reserve squadron for inactive members)
+- Set `WT_SQUADRONS=7BOWr` to harvest only the reserve squadron.
+- `--limit <n>` applies per squadron.
+- Accounts are cached under `(squadron, username)` and deduplicated by `wt_id` if the same account appears in both rosters; the first configured squadron wins.
+
 ## Setup
 
 ```cmd
@@ -46,8 +58,6 @@ bun install
 copy .env.example .env
 ```
 
-Default configuration targets the 7BOW clan page.
-
 ## Usage
 
 ```cmd
@@ -55,7 +65,7 @@ cd tools\warthunder-parser
 bun run harvest
 ```
 
-Smoke test:
+Smoke test (up to five members from each selected squadron):
 
 ```cmd
 bun run harvest --limit 5
@@ -70,32 +80,51 @@ bun run harvest --delay-ms 5000    # slower lookup API requests
 bun run harvest --output .\output\warthunder-accounts.json
 ```
 
-Use `--roster-only` when the lookup API is unavailable: it still fetches and caches the squadron roster and writes the output JSON, but members without a cached ID are recorded with reason `lookup_skipped`.
+Use `--roster-only` when the lookup API is unavailable: it still fetches and caches the squadron rosters and writes the output JSON, but members without a cached ID are recorded with reason `lookup_skipped`.
 
 ### Timeouts and failure handling
 
 - `WT_REQUEST_TIMEOUT_MS` applies to each individual request attempt.
 - No-match searches (ThunderAPI's `500` response containing `Unknown error, remove the spaces from the queried name`) are recorded as `no_exact_match`.
+- If any `no_exact_match` entries remain for a squadron, one ThunderAPI clan search by clan name resolves missing IDs from the current clan roster; this covers members hidden from nickname-prefix search.
 - Network errors, timeouts, `429`, and other transient `5xx` responses are retried.
 - `404` and other non-retryable `4xx` responses fail the lookup immediately.
-- The harvest prints progress for each member and aborts after 3 consecutive lookup failures rather than processing the whole roster. Successful lookups remain in the nickname cache for the next run.
+- The harvest prints progress for each member and aborts after 3 consecutive lookup failures in a squadron rather than processing the rest of that roster. Successful lookups remain in the nickname cache for the next run.
 
 ## Output
 
-`output/warthunder-accounts.json`:
+`output/warthunder-accounts.json` contains both squadrons:
 
 ```json
 {
   "meta": {
-    "fetched_at": "2026-10-28T12:00:00.000Z",
-    "clan_url": "https://warthunder.com/en/community/claninfo/...",
-    "squadron": "7BOW",
-    "clan_name": "7 Brygada Obrony Wybrzeza",
-    "clan_tag": "┾7BOW┿",
-    "member_count": 118,
-    "processed_count": 118,
-    "resolved_count": 110,
-    "unresolved_count": 8
+    "fetched_at": "2026-12-26T17:00:00.000Z",
+    "squadrons": [
+      {
+        "squadron": "7BOW",
+        "clan_url": "https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza",
+        "clan_name": "7 Brygada Obrony Wybrzeza",
+        "clan_tag": "┾7BOW┿",
+        "member_count": 125,
+        "processed_count": 125,
+        "resolved_count": 125,
+        "unresolved_count": 0
+      },
+      {
+        "squadron": "7BOWr",
+        "clan_url": "https://warthunder.com/en/community/claninfo/7BOW%20-%20Dywizjon%20Rezerwowy",
+        "clan_name": "7BOW - Dywizjon Rezerwowy",
+        "clan_tag": "=7BOWr=",
+        "member_count": 10,
+        "processed_count": 10,
+        "resolved_count": 10,
+        "unresolved_count": 0
+      }
+    ],
+    "member_count": 135,
+    "processed_count": 135,
+    "resolved_count": 135,
+    "unresolved_count": 0
   },
   "accounts": [
     {
@@ -108,6 +137,7 @@ Use `--roster-only` when the lookup API is unavailable: it still fetches and cac
   ],
   "unresolved": [
     {
+      "squadron": "7BOWr",
       "username": "Example",
       "reason": "no_exact_match",
       "candidates": []
@@ -126,7 +156,7 @@ Use `--roster-only` when the lookup API is unavailable: it still fetches and cac
 `cache/warthunder.sqlite` stores:
 
 - resolved nickname → WT ID mappings
-- parsed clan member snapshots
+- parsed clan member snapshots keyed by squadron
 
 Cached positive lookups are reused on the next run. `--refresh` bypasses the nickname cache.
 
@@ -134,7 +164,7 @@ Cached positive lookups are reused on the next run. `--refresh` bypasses the nic
 
 ## Handoff
 
-Import the output into member-core:
+Import the combined output into member-core:
 
 ```cmd
 cd ..\member-core

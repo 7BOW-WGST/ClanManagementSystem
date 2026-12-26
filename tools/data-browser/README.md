@@ -23,7 +23,7 @@ The browser reads these files directly on each request and never creates or modi
 
 - `tools/member-core/output/members.sqlite` — consolidated members, Discord accounts, War Thunder accounts, and nickname events.
 - `tools/discord-parser/output/discord-members.json` — latest Discord roster snapshot.
-- `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups.
+- `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW and the 7BOWr reserve squadron.
 
 Source files are produced by the existing tools:
 
@@ -54,7 +54,7 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. |
 | `/members/:id` | Member identity, linked Discord and War Thunder accounts, and nickname history. |
 | `/discord` | Discord harvest metadata and current roster snapshot. |
-| `/warthunder` | War Thunder metadata, resolved accounts, unresolved lookups, and accounts still unlinked in the member database. |
+| `/warthunder` | Per-squadron metadata, resolved accounts, unresolved lookups, and accounts still unlinked in the member database. |
 
 ## Notes
 

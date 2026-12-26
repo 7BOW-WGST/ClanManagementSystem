@@ -95,12 +95,20 @@ export interface DiscordRoster {
   members: DiscordMember[]
 }
 
-export interface WarthunderMeta {
-  fetched_at: string
-  clan_url: string
+export interface WarthunderSquadronMeta {
   squadron: string
+  clan_url: string
   clan_name: string
   clan_tag: string
+  member_count: number
+  processed_count: number
+  resolved_count: number
+  unresolved_count: number
+}
+
+export interface WarthunderMeta {
+  fetched_at: string
+  squadrons: WarthunderSquadronMeta[]
   member_count: number
   processed_count: number
   resolved_count: number
@@ -121,6 +129,7 @@ export interface WarthunderCandidate {
 }
 
 export interface WarthunderUnresolved {
+  squadron: string
   username: string
   reason: string
   candidates: WarthunderCandidate[]
@@ -267,12 +276,26 @@ function parseWarthunderCandidates(value: unknown, label: string): WarthunderCan
 function parseWarthunderSnapshot(raw: unknown): WarthunderSnapshot {
   const root = expectRecord(raw, 'War Thunder output')
   const metaRaw = expectRecord(root.meta, 'meta')
+  if (!Array.isArray(metaRaw.squadrons)) {
+    throw new Error('meta.squadrons must be an array.')
+  }
+  const squadrons = metaRaw.squadrons.map((entry, index): WarthunderSquadronMeta => {
+    const label = `meta.squadrons[${index}]`
+    const squadron = expectRecord(entry, label)
+    return {
+      squadron: requiredString(squadron, 'squadron', label),
+      clan_url: requiredString(squadron, 'clan_url', label),
+      clan_name: requiredString(squadron, 'clan_name', label),
+      clan_tag: requiredString(squadron, 'clan_tag', label),
+      member_count: requiredNumber(squadron, 'member_count', label),
+      processed_count: requiredNumber(squadron, 'processed_count', label),
+      resolved_count: requiredNumber(squadron, 'resolved_count', label),
+      unresolved_count: requiredNumber(squadron, 'unresolved_count', label),
+    }
+  })
   const meta: WarthunderMeta = {
     fetched_at: requiredString(metaRaw, 'fetched_at', 'meta'),
-    clan_url: requiredString(metaRaw, 'clan_url', 'meta'),
-    squadron: requiredString(metaRaw, 'squadron', 'meta'),
-    clan_name: requiredString(metaRaw, 'clan_name', 'meta'),
-    clan_tag: requiredString(metaRaw, 'clan_tag', 'meta'),
+    squadrons,
     member_count: requiredNumber(metaRaw, 'member_count', 'meta'),
     processed_count: requiredNumber(metaRaw, 'processed_count', 'meta'),
     resolved_count: requiredNumber(metaRaw, 'resolved_count', 'meta'),
@@ -301,6 +324,7 @@ function parseWarthunderSnapshot(raw: unknown): WarthunderSnapshot {
     const label = `unresolved[${index}]`
     const item = expectRecord(entry, label)
     return {
+      squadron: requiredString(item, 'squadron', label),
       username: requiredString(item, 'username', label),
       reason: requiredString(item, 'reason', label),
       candidates: parseWarthunderCandidates(item.candidates, `${label}.candidates`),

@@ -39,24 +39,7 @@ function errorDetail(payload: unknown): string | null {
   return payload.detail.trim()
 }
 
-function buildSearchUrl(baseUrl: string, nickname: string): string {
-  const root = baseUrl.replace(/\/+$/, '')
-  return `${root}/v1/users/search/${encodeURIComponent(nickname)}?limit=50`
-}
-
-export async function findExactNickname(
-  nickname: string,
-  options: ThunderApiOptions = {},
-): Promise<NicknameLookupResult> {
-  const fetchImpl = options.fetchImpl ?? fetch
-  const baseUrl = options.baseUrl?.trim() || DEFAULT_THUNDERAPI_URL
-  const token = options.token?.trim() || null
-  const timeoutMs = options.timeoutMs ?? 15000
-  const retries = options.retries ?? 2
-  const retryDelayMs = options.retryDelayMs ?? 500
-  const userAgent = options.userAgent ?? 'ClanManagementSystem-WT-Harvester/1.0'
-  const url = buildSearchUrl(baseUrl, nickname)
-
+function requestHeaders(userAgent: string, token: string | null): Record<string, string> {
   const headers: Record<string, string> = {
     'User-Agent': userAgent,
     Accept: 'application/json',
@@ -64,6 +47,77 @@ export async function findExactNickname(
   if (token !== null) {
     headers.Authorization = `Bearer ${token}`
   }
+  return headers
+}
+
+function resolveBaseUrl(value: string | undefined): string {
+  return (value?.trim() || DEFAULT_THUNDERAPI_URL).replace(/\/+$/, '')
+}
+
+function buildSearchUrl(baseUrl: string, nickname: string): string {
+  return `${baseUrl}/v1/users/search/${encodeURIComponent(nickname)}?limit=50`
+}
+
+export async function findClanMemberIds(
+  clanName: string,
+  options: ThunderApiOptions = {},
+): Promise<Map<string, string>> {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const baseUrl = resolveBaseUrl(options.baseUrl)
+  const token = options.token?.trim() || null
+  const timeoutMs = options.timeoutMs ?? 15000
+  const userAgent = options.userAgent ?? 'ClanManagementSystem-WT-Harvester/1.0'
+  const url = `${baseUrl}/v1/clans/search?clanName=${encodeURIComponent(clanName)}`
+
+  const response = await fetchImpl(url, {
+    headers: requestHeaders(userAgent, token),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!response.ok) {
+    throw new Error(`ThunderAPI clan search failed: ${statusLabel(response)}.`)
+  }
+
+  const payload: unknown = await response.json()
+  if (!Array.isArray(payload)) {
+    throw new Error('ThunderAPI clan search returned an unexpected payload.')
+  }
+
+  const clan = payload.find((entry) => isRecord(entry) && entry.name === clanName)
+  if (clan === undefined || !isRecord(clan) || !Array.isArray(clan.members)) {
+    return new Map()
+  }
+
+  const memberIds = new Map<string, string>()
+  for (const entry of clan.members) {
+    if (!isRecord(entry)) {
+      throw new Error('ThunderAPI clan search returned an unexpected member entry.')
+    }
+    if (typeof entry.uid !== 'string' || !/^\d+$/.test(entry.uid)) {
+      throw new Error('ThunderAPI clan search returned a non-numeric member ID.')
+    }
+    if (typeof entry.nickname !== 'string' || entry.nickname.trim() === '') {
+      throw new Error('ThunderAPI clan search returned an invalid member nickname.')
+    }
+    if (!memberIds.has(entry.nickname)) {
+      memberIds.set(entry.nickname, entry.uid)
+    }
+  }
+  return memberIds
+}
+
+export async function findExactNickname(
+  nickname: string,
+  options: ThunderApiOptions = {},
+): Promise<NicknameLookupResult> {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const baseUrl = resolveBaseUrl(options.baseUrl)
+  const token = options.token?.trim() || null
+  const timeoutMs = options.timeoutMs ?? 15000
+  const retries = options.retries ?? 2
+  const retryDelayMs = options.retryDelayMs ?? 500
+  const userAgent = options.userAgent ?? 'ClanManagementSystem-WT-Harvester/1.0'
+  const url = buildSearchUrl(baseUrl, nickname)
+  const headers = requestHeaders(userAgent, token)
 
   let lastError: Error | null = null
 

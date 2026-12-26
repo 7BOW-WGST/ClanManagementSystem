@@ -70,7 +70,11 @@ function discordDisplay(account: MemberDiscordAccount): string {
 }
 
 function warthunderListDisplay(account: MemberWarthunderAccount): string {
-  return `${account.username} (${account.ownership_type})`
+  const details = [account.ownership_type]
+  if (account.squadron !== null) {
+    details.push(account.squadron)
+  }
+  return `${account.username} (${details.join(', ')})`
 }
 
 const ErrorAlert: FC<{ message: string }> = (props) => (
@@ -209,7 +213,12 @@ export const OverviewPage: FC<{
             </p>
             {props.warthunder.status === 'ok' ? (
               <div class="flex-grow-1">
-                <p class="mb-1">{props.warthunder.data.meta.clan_name}</p>
+                {props.warthunder.data.meta.squadrons.map((squadron) => (
+                  <p class="mb-1">
+                    <span class="badge text-bg-secondary me-1">{squadron.squadron}</span>
+                    [{squadron.clan_tag}] {squadron.clan_name}
+                  </p>
+                ))}
                 <p class="mb-1">
                   <strong>{props.warthunder.data.accounts.length}</strong> resolved accounts
                 </p>
@@ -603,9 +612,9 @@ export const WarThunderPage: FC<{
 }> = (props) => (
   <Layout title="War Thunder snapshot" active="warthunder">
     <div class="mb-3">
-      <h1 class="h3 mb-1">War Thunder snapshot</h1>
+      <h1 class="h3 mb-1">War Thunder snapshots</h1>
       <p class="text-muted mb-0">
-        Latest squadron harvest and member database link status.
+        Latest squadron harvests and member database link status.
       </p>
     </div>
 
@@ -621,9 +630,7 @@ export const WarThunderPage: FC<{
       <div>
         <div class="card mb-4">
           <div class="card-body">
-            <h2 class="h5 card-title">
-              [{props.snapshot.data.meta.clan_tag}] {props.snapshot.data.meta.clan_name}
-            </h2>
+            <h2 class="h5 card-title">Squadron snapshots</h2>
             <p class="mb-3">
               <span class="badge text-bg-success">
                 resolved {props.snapshot.data.meta.resolved_count}
@@ -638,16 +645,41 @@ export const WarThunderPage: FC<{
                 squadron members {props.snapshot.data.meta.member_count}
               </span>
             </p>
-            <dl class="row mb-0 small">
-              <dt class="col-sm-3">Squadron</dt>
-              <dd class="col-sm-9">
-                <code>{props.snapshot.data.meta.squadron}</code>
-              </dd>
-              <dt class="col-sm-3">Fetched at</dt>
-              <dd class="col-sm-9">{formatTimestamp(props.snapshot.data.meta.fetched_at)}</dd>
-              <dt class="col-sm-3">Clan URL</dt>
-              <dd class="col-sm-9 text-break">{props.snapshot.data.meta.clan_url}</dd>
-            </dl>
+            <div class="table-responsive">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <th scope="col">Squadron</th>
+                    <th scope="col">Clan</th>
+                    <th scope="col">Tag</th>
+                    <th scope="col">Members</th>
+                    <th scope="col">Processed</th>
+                    <th scope="col">Resolved</th>
+                    <th scope="col">Unresolved</th>
+                    <th scope="col">Clan URL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.snapshot.data.meta.squadrons.map((squadron) => (
+                    <tr>
+                      <td>
+                        <code>{squadron.squadron}</code>
+                      </td>
+                      <td>{squadron.clan_name}</td>
+                      <td>{squadron.clan_tag}</td>
+                      <td>{squadron.member_count}</td>
+                      <td>{squadron.processed_count}</td>
+                      <td>{squadron.resolved_count}</td>
+                      <td>{squadron.unresolved_count}</td>
+                      <td class="small text-break">{squadron.clan_url}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p class="mb-0 small text-muted mt-2">
+              Fetched at {formatTimestamp(props.snapshot.data.meta.fetched_at)}
+            </p>
           </div>
         </div>
 
@@ -691,6 +723,7 @@ export const WarThunderPage: FC<{
             <table class={tableClass}>
               <thead>
                 <tr>
+                  <th scope="col">Squadron</th>
                   <th scope="col">Username</th>
                   <th scope="col">Reason</th>
                   <th scope="col">Candidates</th>
@@ -700,6 +733,9 @@ export const WarThunderPage: FC<{
               <tbody>
                 {props.snapshot.data.unresolved.map((item) => (
                   <tr>
+                    <td>
+                      <code>{item.squadron}</code>
+                    </td>
                     <td>{item.username}</td>
                     <td>
                       <code>{item.reason}</code>
