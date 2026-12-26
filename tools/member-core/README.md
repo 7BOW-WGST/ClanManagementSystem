@@ -123,6 +123,19 @@ wt_id,username,squadron,allow
 - `--dry-run` never creates or modifies the file, and never writes to the database.
 - The allowlist file is gitignored.
 
+### Removing unlinked open-squadron accounts
+
+```cmd
+bun run remove-unlinked-warthunder-accounts --squadron 7BOWs --wt-id 123456
+bun run remove-unlinked-warthunder-accounts --squadron 7BOWs --wt-id 123456 --apply
+```
+
+- Dry run by default; requires explicit `--wt-id` values (repeatable or comma-separated) and `--apply` to delete.
+- Deletes only `member_id IS NULL` rows matching the selected IDs in the selected open squadron (`7BOWs`).
+- Accounts with `allow=true` in `input/warthunder-open-allowlist.csv` are protected and skipped. Set `allow=false` first if one should really be removed.
+- `--db <path>` and `--open-allowlist <path>` override the default file locations.
+- Closed squadrons are intentionally unsupported because their unmatched accounts would be re-imported on the next harvest import.
+
 ### Manual links and ownership
 
 Generate a CSV containing only unresolved accounts:

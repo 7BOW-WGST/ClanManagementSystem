@@ -6,6 +6,7 @@ import {
   loadDiscordRoster,
   loadMemberCounts,
   loadUnlinkedWarthunderAccounts,
+  loadWarthunderAccountIds,
   loadWarthunderSnapshot,
   type DataPaths,
 } from './data'
@@ -63,6 +64,7 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       <WarThunderPage
         snapshot={loadWarthunderSnapshot(paths)}
         unlinked={loadUnlinkedWarthunderAccounts(paths)}
+        databaseIds={loadWarthunderAccountIds(paths)}
       />,
     ),
   )

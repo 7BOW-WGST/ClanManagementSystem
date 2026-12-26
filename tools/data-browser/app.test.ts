@@ -150,6 +150,20 @@ describe('raw snapshots', () => {
     expect(html).toContain('UnlinkedWT')
     expect(html).toContain('utility')
     expect(html).toContain('9002')
+    expect(html).toContain('Filtered open-squadron accounts')
+    expect(html).toContain('not imported')
+
+    const resolvedHtml = html.slice(
+      html.indexOf('Resolved accounts'),
+      html.indexOf('Filtered open-squadron accounts'),
+    )
+    const filteredHtml = html.slice(html.indexOf('Filtered open-squadron accounts'))
+    expect(resolvedHtml).toContain('AlphaWT')
+    expect(resolvedHtml).toContain('ReserveWT')
+    expect(resolvedHtml).toContain('UnlinkedWT')
+    expect(resolvedHtml).not.toContain('AutoJoinerWT')
+    expect(filteredHtml).toContain('AutoJoinerWT')
+    expect(filteredHtml).toContain('9005')
   })
 })
 

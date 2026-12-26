@@ -612,7 +612,33 @@ export const DiscordPage: FC<{ state: SourceResult<DiscordRoster> }> = (props) =
 export const WarThunderPage: FC<{
   snapshot: SourceResult<WarthunderSnapshot>
   unlinked: SourceResult<MemberWarthunderAccount[]>
-}> = (props) => (
+  databaseIds: SourceResult<string[]>
+}> = (props) => {
+  const openSquadrons =
+    props.snapshot.status === 'ok'
+      ? new Set(
+          props.snapshot.data.meta.squadrons
+            .filter((squadron) => squadron.open)
+            .map((squadron) => squadron.squadron),
+        )
+      : new Set<string>()
+  const databaseIds =
+    props.databaseIds.status === 'ok' ? new Set(props.databaseIds.data) : null
+  const snapshotAccounts = props.snapshot.status === 'ok' ? props.snapshot.data.accounts : []
+  const filteredAccounts =
+    databaseIds === null
+      ? []
+      : snapshotAccounts.filter(
+          (account) => openSquadrons.has(account.squadron) && !databaseIds.has(account.wt_id),
+        )
+  const resolvedAccounts =
+    databaseIds === null
+      ? snapshotAccounts
+      : snapshotAccounts.filter(
+          (account) => !openSquadrons.has(account.squadron) || databaseIds.has(account.wt_id),
+        )
+
+  return (
   <Layout title="War Thunder snapshot" active="warthunder">
     <div class="mb-3">
       <h1 class="h3 mb-1">War Thunder snapshots</h1>
@@ -699,7 +725,13 @@ export const WarThunderPage: FC<{
         </div>
 
         <h2 class="h4">Resolved accounts</h2>
-        {props.snapshot.data.accounts.length === 0 ? (
+        {props.databaseIds.status !== 'ok' ? (
+          <p class="text-muted small">
+            Member database link status is unavailable, so open-squadron accounts are not split
+            into the filtered list below.
+          </p>
+        ) : null}
+        {resolvedAccounts.length === 0 ? (
           <p class="text-muted">No accounts were resolved in this snapshot.</p>
         ) : (
           <div class="table-responsive mb-4">
@@ -714,7 +746,7 @@ export const WarThunderPage: FC<{
                 </tr>
               </thead>
               <tbody>
-                {props.snapshot.data.accounts.map((account) => (
+                {resolvedAccounts.map((account) => (
                   <tr>
                     <td>
                       <code>{account.wt_id}</code>
@@ -727,6 +759,47 @@ export const WarThunderPage: FC<{
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {filteredAccounts.length === 0 ? null : (
+          <div class="mb-4">
+            <h2 class="h4">Filtered open-squadron accounts</h2>
+            <p class="text-muted small">
+              Resolved in the snapshot but not present in the member database. These are not
+              imported; set <code>allow=true</code> in{' '}
+              <code>tools/member-core/input/warthunder-open-allowlist.csv</code> to admit one.
+            </p>
+            <div class="table-responsive">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <th scope="col">WT ID</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Squadron</th>
+                    <th scope="col">Squadron role</th>
+                    <th scope="col">Squadron joined at</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAccounts.map((account) => (
+                    <tr>
+                      <td>
+                        <code>{account.wt_id}</code>
+                      </td>
+                      <td>{account.username}</td>
+                      <td>{account.squadron}</td>
+                      <td>{account.squadron_role ?? '—'}</td>
+                      <td>{formatTimestamp(account.squadron_joined_at)}</td>
+                      <td>
+                        <span class="badge text-bg-secondary">not imported</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -810,4 +883,5 @@ export const WarThunderPage: FC<{
       </div>
     )}
   </Layout>
-)
+  )
+}

@@ -54,7 +54,7 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. |
 | `/members/:id` | Member identity, linked Discord and War Thunder accounts, and nickname history. |
 | `/discord` | Discord harvest metadata and current roster snapshot. |
-| `/warthunder` | Per-squadron metadata, resolved accounts, unresolved lookups, and accounts still unlinked in the member database. |
+| `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |
 
 ## Notes
 

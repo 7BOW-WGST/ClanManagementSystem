@@ -6,6 +6,7 @@ import {
   loadDiscordRoster,
   loadMemberCounts,
   loadUnlinkedWarthunderAccounts,
+  loadWarthunderAccountIds,
   loadWarthunderSnapshot,
   type DataPaths,
   type SourceResult,
@@ -101,6 +102,8 @@ describe('loading member database data', () => {
     const unlinked = expectOk(loadUnlinkedWarthunderAccounts(paths))
     expect(unlinked.map((account) => account.wt_id)).toEqual(['9002'])
     expect(unlinked[0]?.ownership_type).toBe('utility')
+
+    expect(expectOk(loadWarthunderAccountIds(paths))).toEqual(['9001', '9002'])
   })
 })
 
@@ -130,9 +133,10 @@ describe('loading snapshot files', () => {
     expect(warthunder.meta.squadrons[0]?.clan_name).toBe('Test Squadron')
     expect(warthunder.meta.squadrons[1]?.clan_name).toBe('Test Open')
     expect(warthunder.meta.squadrons[2]?.clan_name).toBe('Test Reserve')
-    expect(warthunder.meta.resolved_count).toBe(2)
-    expect(warthunder.accounts).toHaveLength(2)
+    expect(warthunder.meta.resolved_count).toBe(4)
+    expect(warthunder.accounts).toHaveLength(4)
     expect(warthunder.accounts[1]?.squadron).toBe('7BOWr')
+    expect(warthunder.accounts[3]?.wt_id).toBe('9005')
     expect(warthunder.unresolved).toHaveLength(2)
     expect(warthunder.unresolved[0]?.squadron).toBe('7BOW')
     expect(warthunder.unresolved[0]?.error).toBeNull()
@@ -150,6 +154,7 @@ describe('missing and invalid sources', () => {
     expect(listMembers(paths)).toEqual({ status: 'missing' })
     expect(getMemberDetail(paths, 1)).toEqual({ status: 'missing' })
     expect(loadUnlinkedWarthunderAccounts(paths)).toEqual({ status: 'missing' })
+    expect(loadWarthunderAccountIds(paths)).toEqual({ status: 'missing' })
     expect(loadDiscordRoster(paths)).toEqual({ status: 'missing' })
     expect(loadWarthunderSnapshot(paths)).toEqual({ status: 'missing' })
 

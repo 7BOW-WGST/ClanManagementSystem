@@ -573,3 +573,12 @@ export function loadUnlinkedWarthunderAccounts(
       .map(toWarthunderAccount),
   )
 }
+
+export function loadWarthunderAccountIds(paths: DataPaths): SourceResult<string[]> {
+  return withMemberDb(paths.memberDbPath, (db) =>
+    db
+      .query<{ wt_id: string }, []>('SELECT wt_id FROM warthunder_accounts ORDER BY wt_id ASC')
+      .all()
+      .map((row) => row.wt_id),
+  )
+}
