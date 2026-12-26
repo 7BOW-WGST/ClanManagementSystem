@@ -81,9 +81,18 @@ async function main(): Promise<void> {
   const db = openMemberDatabase(dbPath)
   try {
     const result = importNicknameCsv(db, text, { dryRun: cli.dryRun })
+    if (result.unresolved.length > 0) {
+      console.warn(`Unresolved rows skipped (${result.unresolved.length}):`)
+      for (const row of result.unresolved) {
+        console.warn(
+          `  line ${row.line}: ${row.discord_id} (${row.nickname}) - unknown or non-current Discord ID`,
+        )
+      }
+    }
     console.log(
       `${result.dryRun ? 'Dry run' : 'Import'} complete: ` +
-        `processed=${result.processed} inserted=${result.inserted} skipped=${result.skipped}`,
+        `processed=${result.processed} inserted=${result.inserted} skipped=${result.skipped} ` +
+        `unresolved=${result.unresolved.length}`,
     )
   } finally {
     db.close()

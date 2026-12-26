@@ -84,7 +84,7 @@ discord_id,nickname
 - `discord_id` and `nickname` are required; extra columns are ignored.
 - `event_at` defaults to the member's `joined_at`.
 - Members without `joined_at` are rejected.
-- Only current Discord IDs from `discord_accounts` are accepted.
+- Rows with unknown or non-current Discord IDs are skipped and listed in the import output; remaining rows are still imported.
 - Duplicate events are skipped, so repeated imports are safe.
 - `prefill-nicknames` refuses to overwrite a CSV with data unless `--force` is passed.
 

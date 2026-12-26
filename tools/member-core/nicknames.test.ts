@@ -133,6 +133,7 @@ describe('importNicknameCsv', () => {
         processed: 2,
         inserted: 2,
         skipped: 0,
+        unresolved: [],
         dryRun: false,
       })
 
@@ -224,13 +225,63 @@ describe('importNicknameCsv', () => {
     }
   })
 
-  test('rejects unknown or non-current Discord IDs', () => {
+  test('skips and reports unknown or non-current Discord IDs while importing valid rows', () => {
+    const db = openMemberDatabase(':memory:')
+    try {
+      importDiscordRoster(db, [
+        member({ discord_id: 'a', username: 'alpha' }),
+        member({ discord_id: 'c', username: 'gamma' }),
+      ])
+
+      const result = importNicknameCsv(
+        db,
+        'discord_id,nickname\n' +
+          'a,Manual A\n' +
+          'missing,Manual Missing\n' +
+          'c,Manual C\n' +
+          'other_missing,Other Missing\n',
+        { dryRun: false },
+      )
+
+      expect(result).toEqual({
+        processed: 2,
+        inserted: 2,
+        skipped: 0,
+        unresolved: [
+          { line: 3, discord_id: 'missing', nickname: 'Manual Missing' },
+          { line: 5, discord_id: 'other_missing', nickname: 'Other Missing' },
+        ],
+        dryRun: false,
+      })
+      expect(members(db).map((row) => row.nickname)).toEqual(['Manual A', 'Manual C'])
+      expect(events(db).map((row) => row.nickname)).toEqual(['Manual A', 'Manual C'])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('reports unresolved rows during a dry run without writing', () => {
     const db = openMemberDatabase(':memory:')
     try {
       importDiscordRoster(db, [member({ discord_id: 'a', username: 'alpha' })])
-      expect(() =>
-        importNicknameCsv(db, 'discord_id,nickname\nmissing,Manual\n', { dryRun: false }),
-      ).toThrow('unknown or non-current Discord ID')
+
+      const result = importNicknameCsv(
+        db,
+        'discord_id,nickname\n' +
+          'a,Manual A\n' +
+          'missing,Manual Missing\n',
+        { dryRun: true },
+      )
+
+      expect(result).toEqual({
+        processed: 1,
+        inserted: 1,
+        skipped: 0,
+        unresolved: [{ line: 3, discord_id: 'missing', nickname: 'Manual Missing' }],
+        dryRun: true,
+      })
+      expect(events(db)).toHaveLength(0)
+      expect(members(db)[0]?.nickname).toBe('alpha')
     } finally {
       db.close()
     }

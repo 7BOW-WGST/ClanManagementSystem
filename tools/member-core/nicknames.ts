@@ -13,10 +13,17 @@ export interface NicknameCsvRow {
   nickname: string
 }
 
+export interface UnresolvedNicknameRow {
+  line: number
+  discord_id: string
+  nickname: string
+}
+
 export interface ImportResult {
   processed: number
   inserted: number
   skipped: number
+  unresolved: UnresolvedNicknameRow[]
   dryRun: boolean
 }
 
@@ -144,13 +151,17 @@ export function importNicknameCsv(
   const recordedAt = new Date().toISOString()
   const seenInFile = new Set<string>()
   const prepared: PreparedEvent[] = []
+  const unresolved: UnresolvedNicknameRow[] = []
 
   for (const row of rows) {
     const member = lookup.get(row.discord_id)
     if (member === undefined) {
-      throw new Error(
-        `Line ${row.line}: unknown or non-current Discord ID ${row.discord_id}.`,
-      )
+      unresolved.push({
+        line: row.line,
+        discord_id: row.discord_id,
+        nickname: row.nickname,
+      })
+      continue
     }
 
     const eventAtRaw = member.joinedAt
@@ -208,6 +219,7 @@ export function importNicknameCsv(
     processed: prepared.length,
     inserted: toInsert.length,
     skipped: prepared.length - toInsert.length,
+    unresolved,
     dryRun: options.dryRun,
   }
 }
