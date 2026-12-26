@@ -5,6 +5,7 @@ import type { DataPaths } from './data'
 import {
   cleanupTempDir,
   createTempPaths,
+  writeDiscordEventCache,
   writeDiscordJson,
   writeMemberDb,
   writeWarthunderJson,
@@ -23,6 +24,7 @@ function populatedPaths(): DataPaths {
   tempDirs.push(temp.dir)
   writeMemberDb(temp.paths.memberDbPath)
   writeDiscordJson(temp.paths.discordRosterPath)
+  writeDiscordEventCache(temp.paths.discordEventCachePath)
   writeWarthunderJson(temp.paths.warthunderAccountsPath)
   return temp.paths
 }
@@ -124,6 +126,36 @@ describe('raw snapshots', () => {
     expect(html).toContain('alpha_d')
     expect(html).toContain('role-1')
     expect(html).toContain('2026-10-25 00:02:36 UTC')
+    expect(html).toContain('/discord/messages')
+  })
+
+  test('renders Discord event messages with filters and pagination', async () => {
+    const app = createApp(populatedPaths())
+
+    const all = await app.request('/discord/messages')
+    const allHtml = await all.text()
+    expect(all.status).toBe(200)
+    expect(allHtml).toContain('nowe_osoby')
+    expect(allHtml).toContain('Test Guild')
+    expect(allHtml).toContain('Joiner')
+    expect(allHtml).toContain('Leaver#1234')
+    expect(allHtml).toContain('OldUser')
+    expect(allHtml).toContain('hello from a human')
+    expect(allHtml).toContain('Event message has no resolvable user ID.')
+    expect(allHtml).toContain('total 4')
+    expect(allHtml).toContain('unparsed 1')
+
+    const filtered = await app.request(
+      '/discord/messages?q=leaver&kind=leave&source=serverstats_embed&actor=bot',
+    )
+    const filteredHtml = await filtered.text()
+    expect(filtered.status).toBe(200)
+    expect(filteredHtml).toContain('Leaver#1234')
+    expect(filteredHtml).not.toContain('hello from a human')
+    expect(filteredHtml).toContain('Showing 1–1 of 1 matching message')
+
+    const empty = await app.request('/discord/messages?kind=ban')
+    expect(await empty.text()).toContain('No messages match these filters.')
   })
 
   test('renders War Thunder metadata, unresolved lookups, and unlinked member DB accounts', async () => {
@@ -182,6 +214,12 @@ describe('missing and unreadable sources', () => {
     const discord = await app.request('/discord')
     expect(discord.status).toBe(200)
     expect(await discord.text()).toContain('Discord roster has not been harvested yet')
+
+    const discordMessages = await app.request('/discord/messages')
+    expect(discordMessages.status).toBe(200)
+    const messagesHtml = await discordMessages.text()
+    expect(messagesHtml).toContain('Discord event cache has not been generated yet')
+    expect(messagesHtml).toContain('bun run harvest-events')
 
     const warthunder = await app.request('/warthunder')
     expect(warthunder.status).toBe(200)

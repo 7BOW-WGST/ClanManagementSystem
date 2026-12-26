@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, writeFileSync } from 'node:fs'
 import {
+  countDiscordMessages,
+  filterDiscordMessages,
   getMemberDetail,
   listMembers,
+  loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
   loadUnlinkedWarthunderAccounts,
@@ -14,6 +17,7 @@ import {
 import {
   cleanupTempDir,
   createTempPaths,
+  writeDiscordEventCache,
   writeDiscordJson,
   writeMemberDb,
   writeWarthunderJson,
@@ -108,6 +112,62 @@ describe('loading member database data', () => {
 })
 
 describe('loading snapshot files', () => {
+  test('loads Discord event cache messages, classifications, and filters', () => {
+    const paths = tempPaths()
+    writeDiscordEventCache(paths.discordEventCachePath)
+
+    const snapshot = expectOk(loadDiscordMessages(paths))
+    expect(snapshot.meta?.channel_name).toBe('nowe_osoby')
+    expect(snapshot.meta?.guild_name).toBe('Test Guild')
+    expect(snapshot.messages.map((message) => message.message_id)).toEqual([
+      '9001',
+      '9002',
+      '9003',
+      '9004',
+    ])
+    expect(countDiscordMessages(snapshot.messages)).toEqual({
+      total: 4,
+      join: 1,
+      leave: 1,
+      ban: 0,
+      other: 1,
+      unparsed: 1,
+    })
+
+    expect(
+      filterDiscordMessages(snapshot.messages, {
+        query: 'joiner',
+        classification: '',
+        source: '',
+        actor: '',
+      }).map((message) => message.message_id),
+    ).toEqual(['9004'])
+    expect(
+      filterDiscordMessages(snapshot.messages, {
+        query: '',
+        classification: 'unparsed',
+        source: '',
+        actor: '',
+      }).map((message) => message.message_id),
+    ).toEqual(['9001'])
+    expect(
+      filterDiscordMessages(snapshot.messages, {
+        query: '',
+        classification: '',
+        source: 'serverstats_embed',
+        actor: 'bot',
+      }).map((message) => message.message_id),
+    ).toEqual(['9003'])
+    expect(
+      filterDiscordMessages(snapshot.messages, {
+        query: '',
+        classification: '',
+        source: '',
+        actor: 'human',
+      }).map((message) => message.message_id),
+    ).toEqual(['9002'])
+  })
+
   test('loads Discord and War Thunder snapshot metadata and entries', () => {
     const paths = tempPaths()
     writeDiscordJson(paths.discordRosterPath)
@@ -155,11 +215,13 @@ describe('missing and invalid sources', () => {
     expect(getMemberDetail(paths, 1)).toEqual({ status: 'missing' })
     expect(loadUnlinkedWarthunderAccounts(paths)).toEqual({ status: 'missing' })
     expect(loadWarthunderAccountIds(paths)).toEqual({ status: 'missing' })
+    expect(loadDiscordMessages(paths)).toEqual({ status: 'missing' })
     expect(loadDiscordRoster(paths)).toEqual({ status: 'missing' })
     expect(loadWarthunderSnapshot(paths)).toEqual({ status: 'missing' })
 
     expect(existsSync(paths.memberDbPath)).toBe(false)
     expect(existsSync(paths.discordRosterPath)).toBe(false)
+    expect(existsSync(paths.discordEventCachePath)).toBe(false)
     expect(existsSync(paths.warthunderAccountsPath)).toBe(false)
   })
 
@@ -246,6 +308,9 @@ describe('default data paths', () => {
     )
     expect(defaultDataPaths.discordRosterPath.replaceAll('\\', '/')).toEndWith(
       '/tools/discord-parser/output/discord-members.json',
+    )
+    expect(defaultDataPaths.discordEventCachePath.replaceAll('\\', '/')).toEndWith(
+      '/tools/discord-parser/cache/discord.sqlite',
     )
     expect(defaultDataPaths.warthunderAccountsPath.replaceAll('\\', '/')).toEndWith(
       '/tools/warthunder-parser/output/warthunder-accounts.json',

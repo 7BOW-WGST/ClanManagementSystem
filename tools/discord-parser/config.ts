@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path'
-import type { HarvestConfig } from './types'
+import type { EventsConfig, HarvestConfig } from './types'
 
 // Resolve paths and the local .env relative to this tool, not the process CWD.
 export const toolDir = import.meta.dir
@@ -115,5 +115,22 @@ export async function loadConfig(): Promise<HarvestConfig> {
     pageSize: integerInRange('DISCORD_MEMBER_PAGE_SIZE', 1000, 1, 1000),
     cachePath: localPath(process.env.DISCORD_CACHE_PATH, './cache/discord.sqlite'),
     outputPath: localPath(process.env.DISCORD_MEMBERS_OUTPUT, './output/discord-members.json'),
+  }
+}
+
+// Load configuration for the channel-message event harvester.
+export async function loadEventsConfig(): Promise<EventsConfig> {
+  await loadLocalEnv()
+
+  return {
+    botToken: required('DISCORD_BOT_TOKEN'),
+    guildId: snowflake('DISCORD_GUILD_ID', required('DISCORD_GUILD_ID')),
+    channelId: snowflake('DISCORD_EVENTS_CHANNEL_ID', required('DISCORD_EVENTS_CHANNEL_ID')),
+    apiVersion: integerInRange('DISCORD_API_VERSION', 10, 9, 10),
+    cachePath: localPath(process.env.DISCORD_CACHE_PATH, './cache/discord.sqlite'),
+    eventsOutputPath: localPath(
+      process.env.DISCORD_EVENTS_OUTPUT,
+      './output/discord-events.json',
+    ),
   }
 }

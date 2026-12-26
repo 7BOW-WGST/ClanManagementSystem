@@ -1,16 +1,24 @@
 import { Hono } from 'hono'
 import {
+  countDiscordMessages,
   defaultDataPaths,
+  filterDiscordMessages,
   getMemberDetail,
   listMembers,
+  loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
   loadWarthunderSnapshot,
   type DataPaths,
+  type DiscordMessageCounts,
+  type DiscordMessageSnapshot,
+  type DiscordMessageFilters,
+  type SourceResult,
 } from './data'
 import {
+  DiscordMessagesPage,
   DiscordPage,
   MemberDetailPage,
   MemberListPage,
@@ -58,6 +66,66 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
   })
 
   app.get('/discord', (c) => c.html(<DiscordPage state={loadDiscordRoster(paths)} />))
+
+  app.get('/discord/messages', (c) => {
+    const filters: DiscordMessageFilters = {
+      query: (c.req.query('q') ?? '').trim(),
+      classification: (c.req.query('kind') ?? '').trim(),
+      source: (c.req.query('source') ?? '').trim(),
+      actor: (c.req.query('actor') ?? '').trim(),
+    }
+    const rawPage = c.req.query('page') ?? '1'
+    const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1
+    const pageSize = 200
+    const loaded = loadDiscordMessages(paths)
+
+    if (loaded.status !== 'ok') {
+      const emptyCounts: DiscordMessageCounts = {
+        total: 0,
+        join: 0,
+        leave: 0,
+        ban: 0,
+        other: 0,
+        unparsed: 0,
+      }
+      return c.html(
+        <DiscordMessagesPage
+          state={loaded}
+          counts={emptyCounts}
+          filteredCount={0}
+          page={1}
+          totalPages={1}
+          pageSize={pageSize}
+          filters={filters}
+        />,
+      )
+    }
+
+    const counts = countDiscordMessages(loaded.data.messages)
+    const filtered = filterDiscordMessages(loaded.data.messages, filters)
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+    const page = Math.min(requestedPage, totalPages)
+    const pageMessages = filtered.slice((page - 1) * pageSize, page * pageSize)
+    const pageState: SourceResult<DiscordMessageSnapshot> = {
+      status: 'ok',
+      data: {
+        meta: loaded.data.meta,
+        messages: pageMessages,
+      },
+    }
+
+    return c.html(
+      <DiscordMessagesPage
+        state={pageState}
+        counts={counts}
+        filteredCount={filtered.length}
+        page={page}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        filters={filters}
+      />,
+    )
+  })
 
   app.get('/warthunder', (c) =>
     c.html(

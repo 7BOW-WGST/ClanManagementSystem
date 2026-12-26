@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "harvest-members": "bun run harvest-members.ts",
+    "harvest-events": "bun run harvest-events.ts",
     "typecheck": "bun x tsc --noEmit",
     "test": "bun test"
   },

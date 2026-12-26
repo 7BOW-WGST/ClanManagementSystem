@@ -1,5 +1,9 @@
 import type { FC, PropsWithChildren } from 'hono/jsx'
 import type {
+  DiscordMessageClassification,
+  DiscordMessageCounts,
+  DiscordMessageFilters,
+  DiscordMessageSnapshot,
   DiscordRoster,
   MemberCounts,
   MemberDetail,
@@ -10,12 +14,13 @@ import type {
   WarthunderSnapshot,
 } from './data'
 
-type NavKey = 'overview' | 'members' | 'discord' | 'warthunder'
+type NavKey = 'overview' | 'members' | 'discord' | 'discord-messages' | 'warthunder'
 
 const navItems: Array<{ href: string; label: string; key: NavKey }> = [
   { href: '/', label: 'Overview', key: 'overview' },
   { href: '/members', label: 'Members', key: 'members' },
   { href: '/discord', label: 'Discord', key: 'discord' },
+  { href: '/discord/messages', label: 'Discord messages', key: 'discord-messages' },
   { href: '/warthunder', label: 'War Thunder', key: 'warthunder' },
 ]
 
@@ -505,6 +510,12 @@ export const DiscordPage: FC<{ state: SourceResult<DiscordRoster> }> = (props) =
       <p class="text-muted mb-0">Current roster written by the Discord harvester.</p>
     </div>
 
+    <p>
+      <a class="btn btn-sm btn-outline-primary" href="/discord/messages">
+        Review all Discord channel messages
+      </a>
+    </p>
+
     {props.state.status === 'missing' ? (
       <MissingSource
         message="The Discord roster has not been harvested yet."
@@ -608,6 +619,307 @@ export const DiscordPage: FC<{ state: SourceResult<DiscordRoster> }> = (props) =
     )}
   </Layout>
 )
+
+const classificationBadgeClass: Record<DiscordMessageClassification, string> = {
+  join: 'text-bg-success',
+  leave: 'text-bg-danger',
+  ban: 'text-bg-dark',
+  other: 'text-bg-secondary',
+  unparsed: 'text-bg-warning',
+}
+
+export const DiscordMessagesPage: FC<{
+  state: SourceResult<DiscordMessageSnapshot>
+  counts: DiscordMessageCounts
+  filteredCount: number
+  page: number
+  totalPages: number
+  pageSize: number
+  filters: DiscordMessageFilters
+}> = (props) => {
+  const buildHref = (pageNumber: number): string => {
+    const params = new URLSearchParams()
+    if (props.filters.query !== '') {
+      params.set('q', props.filters.query)
+    }
+    if (props.filters.classification !== '') {
+      params.set('kind', props.filters.classification)
+    }
+    if (props.filters.source !== '') {
+      params.set('source', props.filters.source)
+    }
+    if (props.filters.actor !== '') {
+      params.set('actor', props.filters.actor)
+    }
+    if (pageNumber > 1) {
+      params.set('page', String(pageNumber))
+    }
+    const query = params.toString()
+    return query === '' ? '/discord/messages' : `/discord/messages?${query}`
+  }
+
+  const startNumber =
+    props.filteredCount === 0 ? 0 : (props.page - 1) * props.pageSize + 1
+  const endNumber = Math.min(props.page * props.pageSize, props.filteredCount)
+
+  return (
+    <Layout title="Discord messages" active="discord-messages">
+      <div class="mb-3">
+        <h1 class="h3 mb-1">Discord membership messages</h1>
+        <p class="text-muted mb-0">
+          Raw cached messages from the Discord events channel, including legacy bot formats,
+          default Discord join notices, chatter, and unparsed entries.
+        </p>
+      </div>
+
+      {props.state.status === 'missing' ? (
+        <MissingSource
+          message="The Discord event cache has not been generated yet."
+          location="tools/discord-parser"
+          commands={['bun run harvest-events']}
+        />
+      ) : props.state.status === 'error' ? (
+        <ErrorAlert message={props.state.message} />
+      ) : (
+        <div>
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">
+                {props.state.data.meta?.channel_name ?? 'Discord events channel'}
+              </h2>
+              <p class="mb-2">
+                <span class="badge text-bg-secondary">total {props.counts.total}</span>{' '}
+                <span class="badge text-bg-success">join {props.counts.join}</span>{' '}
+                <span class="badge text-bg-danger">leave {props.counts.leave}</span>{' '}
+                <span class="badge text-bg-dark">ban {props.counts.ban}</span>{' '}
+                <span class="badge text-bg-secondary">other {props.counts.other}</span>{' '}
+                <span class="badge text-bg-warning">unparsed {props.counts.unparsed}</span>
+              </p>
+              <dl class="row mb-0 small">
+                <dt class="col-sm-3">Guild</dt>
+                <dd class="col-sm-9">
+                  {props.state.data.meta?.guild_name ?? '—'}{' '}
+                  {props.state.data.meta === null ? null : (
+                    <code>{props.state.data.meta.guild_id}</code>
+                  )}
+                </dd>
+                <dt class="col-sm-3">Channel ID</dt>
+                <dd class="col-sm-9">
+                  <code>{props.state.data.meta?.channel_id ?? '—'}</code>
+                </dd>
+                <dt class="col-sm-3">Last synced</dt>
+                <dd class="col-sm-9">{formatTimestamp(props.state.data.meta?.last_synced_at ?? null)}</dd>
+              </dl>
+            </div>
+          </div>
+
+          <form class="card card-body mb-3" method="get" action="/discord/messages">
+            <div class="row g-2 align-items-end">
+              <div class="col-lg-4">
+                <label class="form-label small" for="discord-message-q">
+                  Search
+                </label>
+                <input
+                  class="form-control"
+                  id="discord-message-q"
+                  type="search"
+                  name="q"
+                  value={props.filters.query}
+                  placeholder="Username, Discord ID, content, or reason"
+                />
+              </div>
+              <div class="col-sm-4 col-lg-2">
+                <label class="form-label small" for="discord-message-kind">
+                  Class
+                </label>
+                <select class="form-select" id="discord-message-kind" name="kind">
+                  <option value="" selected={props.filters.classification === ''}>
+                    all
+                  </option>
+                  <option value="join" selected={props.filters.classification === 'join'}>
+                    join
+                  </option>
+                  <option value="leave" selected={props.filters.classification === 'leave'}>
+                    leave
+                  </option>
+                  <option value="ban" selected={props.filters.classification === 'ban'}>
+                    ban
+                  </option>
+                  <option value="other" selected={props.filters.classification === 'other'}>
+                    other
+                  </option>
+                  <option
+                    value="unparsed"
+                    selected={props.filters.classification === 'unparsed'}
+                  >
+                    unparsed
+                  </option>
+                </select>
+              </div>
+              <div class="col-sm-4 col-lg-2">
+                <label class="form-label small" for="discord-message-source">
+                  Format
+                </label>
+                <select class="form-select" id="discord-message-source" name="source">
+                  <option value="" selected={props.filters.source === ''}>
+                    all
+                  </option>
+                  <option value="discord_system" selected={props.filters.source === 'discord_system'}>
+                    discord_system
+                  </option>
+                  <option value="carl_bot_plain" selected={props.filters.source === 'carl_bot_plain'}>
+                    carl_bot_plain
+                  </option>
+                  <option
+                    value="serverstats_embed"
+                    selected={props.filters.source === 'serverstats_embed'}
+                  >
+                    serverstats_embed
+                  </option>
+                  <option value="carl_bot_embed" selected={props.filters.source === 'carl_bot_embed'}>
+                    carl_bot_embed
+                  </option>
+                </select>
+              </div>
+              <div class="col-sm-4 col-lg-2">
+                <label class="form-label small" for="discord-message-actor">
+                  Author
+                </label>
+                <select class="form-select" id="discord-message-actor" name="actor">
+                  <option value="" selected={props.filters.actor === ''}>
+                    all
+                  </option>
+                  <option value="human" selected={props.filters.actor === 'human'}>
+                    human
+                  </option>
+                  <option value="bot" selected={props.filters.actor === 'bot'}>
+                    bot
+                  </option>
+                </select>
+              </div>
+              <div class="col-lg-2 d-flex gap-2">
+                <button class="btn btn-primary flex-grow-1" type="submit">
+                  Filter
+                </button>
+                <a class="btn btn-outline-secondary" href="/discord/messages">
+                  Clear
+                </a>
+              </div>
+            </div>
+          </form>
+
+          <p class="text-muted small">
+            Showing {startNumber}–{endNumber} of {props.filteredCount} matching message
+            {props.filteredCount === 1 ? '' : 's'} ({props.counts.total} cached).
+          </p>
+
+          {props.state.data.messages.length === 0 ? (
+            <p class="text-muted">No messages match these filters.</p>
+          ) : (
+            <>
+              <div class="table-responsive">
+                <table class={tableClass}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Time</th>
+                      <th scope="col">Author</th>
+                      <th scope="col">Class</th>
+                      <th scope="col">Format</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Message / embed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.state.data.messages.map((message) => (
+                      <tr>
+                        <td class="small text-nowrap">
+                          {formatTimestamp(message.message_at)}
+                          <div class="text-muted">
+                            <code>{message.message_id}</code>
+                          </div>
+                        </td>
+                        <td class="small">
+                          {message.author_global_name !== null
+                            ? `${message.author_global_name} (@${message.author_username ?? '—'})`
+                            : (message.author_username ?? '—')}
+                          {message.author_is_bot ? (
+                            <span class="badge text-bg-secondary ms-1">bot</span>
+                          ) : null}
+                          <div class="text-muted">
+                            {message.author_id !== null ? (
+                              <code>{message.author_id}</code>
+                            ) : (
+                              '—'
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span class={`badge ${classificationBadgeClass[message.classification]}`}>
+                            {message.classification}
+                          </span>
+                        </td>
+                        <td class="small">
+                          {message.source_format === null ? '—' : <code>{message.source_format}</code>}
+                        </td>
+                        <td class="small">{message.message_type}</td>
+                        <td class="small text-break">
+                          {message.content !== '' ? <div>{message.content}</div> : null}
+                          {message.embeds.map((embed) => (
+                            <div class="mt-1">
+                              {embed.title !== null ? (
+                                <div class="fw-semibold">{embed.title}</div>
+                              ) : null}
+                              {embed.description !== null ? (
+                                <div class="text-muted">{embed.description}</div>
+                              ) : null}
+                            </div>
+                          ))}
+                          {message.unparsed_reason !== null ? (
+                            <div class="text-danger mt-1">{message.unparsed_reason}</div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {props.totalPages > 1 ? (
+                <nav class="mt-3" aria-label="Discord message pages">
+                  <ul class="pagination pagination-sm mb-0">
+                    <li class={`page-item${props.page <= 1 ? ' disabled' : ''}`}>
+                      {props.page <= 1 ? (
+                        <span class="page-link">Previous</span>
+                      ) : (
+                        <a class="page-link" href={buildHref(props.page - 1)}>
+                          Previous
+                        </a>
+                      )}
+                    </li>
+                    <li class="page-item disabled">
+                      <span class="page-link">
+                        Page {props.page} of {props.totalPages}
+                      </span>
+                    </li>
+                    <li class={`page-item${props.page >= props.totalPages ? ' disabled' : ''}`}>
+                      {props.page >= props.totalPages ? (
+                        <span class="page-link">Next</span>
+                      ) : (
+                        <a class="page-link" href={buildHref(props.page + 1)}>
+                          Next
+                        </a>
+                      )}
+                    </li>
+                  </ul>
+                </nav>
+              ) : null}
+            </>
+          )}
+        </div>
+      )}
+    </Layout>
+  )
+}
 
 export const WarThunderPage: FC<{
   snapshot: SourceResult<WarthunderSnapshot>

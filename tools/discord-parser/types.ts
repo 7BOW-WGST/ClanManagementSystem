@@ -10,6 +10,15 @@ export interface HarvestConfig {
   outputPath: string
 }
 
+export interface EventsConfig {
+  botToken: string
+  guildId: string
+  channelId: string
+  apiVersion: number
+  cachePath: string
+  eventsOutputPath: string
+}
+
 // A cached guild member row. Discord snowflakes are always stored as text.
 export interface GuildMemberRecord {
   discord_id: string

@@ -11,6 +11,7 @@ export function createTempPaths(): { dir: string; paths: DataPaths } {
     paths: {
       memberDbPath: join(dir, 'members.sqlite'),
       discordRosterPath: join(dir, 'discord-members.json'),
+      discordEventCachePath: join(dir, 'discord.sqlite'),
       warthunderAccountsPath: join(dir, 'warthunder-accounts.json'),
     },
   }
@@ -119,6 +120,169 @@ export function writeMemberDb(path: string): void {
         nickname_event_id, member_id, nickname, event_at, source, recorded_at, created_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [2, 1, 'Alpha', '2024-06-01T00:00:00.000Z', 'manual', '2024-06-02T00:00:00.000Z', 'owner'],
+    )
+  } finally {
+    db.close()
+  }
+}
+
+export function writeDiscordEventCache(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true })
+  try {
+    db.exec(`
+      CREATE TABLE channel_messages (
+        guild_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        author_id TEXT,
+        author_username TEXT,
+        author_global_name TEXT,
+        author_is_bot INTEGER NOT NULL DEFAULT 0,
+        message_type INTEGER NOT NULL DEFAULT 0,
+        content TEXT NOT NULL DEFAULT '',
+        embeds_json TEXT NOT NULL DEFAULT '[]',
+        message_at TEXT NOT NULL,
+        raw_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        classification TEXT NOT NULL DEFAULT 'other',
+        event_type TEXT,
+        source_format TEXT,
+        unparsed_reason TEXT,
+        PRIMARY KEY (channel_id, message_id)
+      );
+      CREATE TABLE channel_sync_state (
+        channel_id TEXT PRIMARY KEY,
+        guild_id TEXT NOT NULL,
+        guild_name TEXT,
+        channel_name TEXT,
+        oldest_message_id TEXT,
+        newest_message_id TEXT,
+        last_synced_at TEXT NOT NULL,
+        last_mode TEXT NOT NULL
+      );
+    `)
+
+    const seenAt = '2026-12-26T00:00:00.000Z'
+    const rows: Array<Array<string | number | null>> = [
+      [
+        '1001',
+        '2001',
+        '9001',
+        '235148962103951360',
+        'Carl-bot',
+        null,
+        1,
+        0,
+        '🔴 @OldUser wyszedł z serwera.',
+        '[]',
+        '2021-09-05T11:46:12.418Z',
+        JSON.stringify({ id: '9001' }),
+        seenAt,
+        seenAt,
+        'unparsed',
+        null,
+        null,
+        'Event message has no resolvable user ID.',
+      ],
+      [
+        '1001',
+        '2001',
+        '9002',
+        '888888888888888888',
+        'human_user',
+        'Human User',
+        0,
+        0,
+        'hello from a human',
+        '[]',
+        '2026-12-23T09:00:00.000Z',
+        JSON.stringify({ id: '9002' }),
+        seenAt,
+        seenAt,
+        'other',
+        null,
+        null,
+        null,
+      ],
+      [
+        '1001',
+        '2001',
+        '9003',
+        '458276816071950337',
+        'ServerStats',
+        null,
+        1,
+        0,
+        '',
+        JSON.stringify([
+          {
+            title: 'Leaver#1234',
+            description:
+              '<@555555555555555555> wyszedł z serwera\n\nID użytkownika: **555555555555555555**',
+          },
+        ]),
+        '2026-12-24T10:00:00.000Z',
+        JSON.stringify({ id: '9003' }),
+        seenAt,
+        seenAt,
+        'leave',
+        'leave',
+        'serverstats_embed',
+        null,
+      ],
+      [
+        '1001',
+        '2001',
+        '9004',
+        '235148962103951360',
+        'Carl-bot',
+        null,
+        1,
+        0,
+        '🟢 <@123456789012345678> dołączył do serwera.',
+        JSON.stringify([
+          {
+            title: 'Joiner',
+            description: 'ID użytkownika: **123456789012345678**',
+          },
+        ]),
+        '2026-12-25T15:51:33.069Z',
+        JSON.stringify({ id: '9004' }),
+        seenAt,
+        seenAt,
+        'join',
+        'join',
+        'carl_bot_embed',
+        null,
+      ],
+    ]
+    for (const row of rows) {
+      db.run(
+        `INSERT INTO channel_messages (
+          guild_id, channel_id, message_id, author_id, author_username, author_global_name,
+          author_is_bot, message_type, content, embeds_json, message_at, raw_json,
+          first_seen_at, last_seen_at, classification, event_type, source_format, unparsed_reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row,
+      )
+    }
+    db.run(
+      `INSERT INTO channel_sync_state (
+        channel_id, guild_id, guild_name, channel_name, oldest_message_id,
+        newest_message_id, last_synced_at, last_mode
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '2001',
+        '1001',
+        'Test Guild',
+        'nowe_osoby',
+        '9001',
+        '9004',
+        '2026-12-26T00:00:00.000Z',
+        'full',
+      ],
     )
   } finally {
     db.close()

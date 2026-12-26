@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 export interface DataPaths {
   memberDbPath: string
   discordRosterPath: string
+  discordEventCachePath: string
   warthunderAccountsPath: string
 }
 
@@ -13,6 +14,7 @@ const toolDir = import.meta.dir
 export const defaultDataPaths: DataPaths = {
   memberDbPath: resolve(toolDir, '../member-core/output/members.sqlite'),
   discordRosterPath: resolve(toolDir, '../discord-parser/output/discord-members.json'),
+  discordEventCachePath: resolve(toolDir, '../discord-parser/cache/discord.sqlite'),
   warthunderAccountsPath: resolve(toolDir, '../warthunder-parser/output/warthunder-accounts.json'),
 }
 
@@ -94,6 +96,55 @@ export interface DiscordRoster {
   meta: DiscordMeta
   members: DiscordMember[]
 }
+
+export type DiscordMessageClassification = 'join' | 'leave' | 'ban' | 'other' | 'unparsed'
+
+export interface DiscordMessageEmbed {
+  title: string | null
+  description: string | null
+}
+
+export interface DiscordChannelMessage {
+  message_id: string
+  channel_id: string
+  author_id: string | null
+  author_username: string | null
+  author_global_name: string | null
+  author_is_bot: boolean
+  message_type: number
+  content: string
+  embeds: DiscordMessageEmbed[]
+  message_at: string
+  classification: DiscordMessageClassification
+  event_type: string | null
+  source_format: string | null
+  unparsed_reason: string | null
+}
+
+export interface DiscordChannelMeta {
+  guild_id: string
+  guild_name: string | null
+  channel_id: string
+  channel_name: string | null
+  oldest_message_id: string | null
+  newest_message_id: string | null
+  last_synced_at: string | null
+  last_mode: string | null
+}
+
+export interface DiscordMessageSnapshot {
+  meta: DiscordChannelMeta | null
+  messages: DiscordChannelMessage[]
+}
+
+export interface DiscordMessageFilters {
+  query: string
+  classification: string
+  source: string
+  actor: string
+}
+
+export type DiscordMessageCounts = Record<DiscordMessageClassification | 'total', number>
 
 export interface WarthunderSquadronMeta {
   squadron: string
@@ -362,7 +413,11 @@ function parseJsonFile<T>(
   }
 }
 
-function withMemberDb<T>(path: string, read: (db: Database) => T): SourceResult<T> {
+function withSqliteDb<T>(
+  path: string,
+  label: string,
+  read: (db: Database) => T,
+): SourceResult<T> {
   if (!existsSync(path)) {
     return { status: 'missing' }
   }
@@ -372,10 +427,14 @@ function withMemberDb<T>(path: string, read: (db: Database) => T): SourceResult<
     db = new Database(path, { readonly: true })
     return { status: 'ok', data: read(db) }
   } catch (error) {
-    return { status: 'error', message: `Member database: ${errorMessage(error)}` }
+    return { status: 'error', message: `${label}: ${errorMessage(error)}` }
   } finally {
     db?.close()
   }
+}
+
+function withMemberDb<T>(path: string, read: (db: Database) => T): SourceResult<T> {
+  return withSqliteDb(path, 'Member database', read)
 }
 
 function toDiscordAccount(row: DiscordAccountRow): MemberDiscordAccount {
@@ -581,4 +640,207 @@ export function loadWarthunderAccountIds(paths: DataPaths): SourceResult<string[
       .all()
       .map((row) => row.wt_id),
   )
+}
+
+interface DiscordChannelMessageRow {
+  message_id: string
+  channel_id: string
+  author_id: string | null
+  author_username: string | null
+  author_global_name: string | null
+  author_is_bot: number
+  message_type: number
+  content: string
+  embeds_json: string
+  message_at: string
+  classification: string
+  event_type: string | null
+  source_format: string | null
+  unparsed_reason: string | null
+}
+
+interface DiscordChannelMetaRow {
+  guild_id: string
+  guild_name: string | null
+  channel_id: string
+  channel_name: string | null
+  oldest_message_id: string | null
+  newest_message_id: string | null
+  last_synced_at: string | null
+  last_mode: string | null
+}
+
+function parseMessageEmbeds(value: string): DiscordMessageEmbed[] {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    const embeds: DiscordMessageEmbed[] = []
+    for (const entry of parsed) {
+      if (!isRecord(entry)) {
+        continue
+      }
+      embeds.push({
+        title: typeof entry.title === 'string' ? entry.title : null,
+        description: typeof entry.description === 'string' ? entry.description : null,
+      })
+    }
+    return embeds
+  } catch {
+    return []
+  }
+}
+
+function parseClassification(value: string): DiscordMessageClassification {
+  if (
+    value === 'join' ||
+    value === 'leave' ||
+    value === 'ban' ||
+    value === 'other' ||
+    value === 'unparsed'
+  ) {
+    return value
+  }
+  return 'other'
+}
+
+export function loadDiscordMessages(
+  paths: DataPaths,
+): SourceResult<DiscordMessageSnapshot> {
+  return withSqliteDb(paths.discordEventCachePath, 'Discord event cache', (db) => {
+    const metaRow = db
+      .query<DiscordChannelMetaRow, []>(
+        `SELECT guild_id, guild_name, channel_id, channel_name, oldest_message_id,
+                newest_message_id, last_synced_at, last_mode
+         FROM channel_sync_state
+         ORDER BY last_synced_at DESC
+         LIMIT 1`,
+      )
+      .get()
+    const rows = db
+      .query<DiscordChannelMessageRow, []>(
+        `SELECT message_id, channel_id, author_id, author_username, author_global_name,
+                author_is_bot, message_type, content, embeds_json, message_at,
+                classification, event_type, source_format, unparsed_reason
+         FROM channel_messages
+         ORDER BY LENGTH(message_id) ASC, message_id ASC`,
+      )
+      .all()
+
+    return {
+      meta:
+        metaRow === undefined || metaRow === null
+          ? null
+          : {
+              guild_id: metaRow.guild_id,
+              guild_name: metaRow.guild_name,
+              channel_id: metaRow.channel_id,
+              channel_name: metaRow.channel_name,
+              oldest_message_id: metaRow.oldest_message_id,
+              newest_message_id: metaRow.newest_message_id,
+              last_synced_at: metaRow.last_synced_at,
+              last_mode: metaRow.last_mode,
+            },
+      messages: rows.map((row) => ({
+        message_id: row.message_id,
+        channel_id: row.channel_id,
+        author_id: row.author_id,
+        author_username: row.author_username,
+        author_global_name: row.author_global_name,
+        author_is_bot: row.author_is_bot === 1,
+        message_type: row.message_type,
+        content: row.content,
+        embeds: parseMessageEmbeds(row.embeds_json),
+        message_at: row.message_at,
+        classification: parseClassification(row.classification),
+        event_type: row.event_type,
+        source_format: row.source_format,
+        unparsed_reason: row.unparsed_reason,
+      })),
+    }
+  })
+}
+
+export function filterDiscordMessages(
+  messages: readonly DiscordChannelMessage[],
+  filters: DiscordMessageFilters,
+): DiscordChannelMessage[] {
+  const needle = filters.query.trim().toLowerCase()
+  const classification = filters.classification.trim()
+  const source = filters.source.trim()
+  const actor = filters.actor.trim()
+
+  return messages.filter((message) => {
+    if (classification !== '' && message.classification !== classification) {
+      return false
+    }
+    if (source !== '' && message.source_format !== source) {
+      return false
+    }
+    if (actor === 'bot' && !message.author_is_bot) {
+      return false
+    }
+    if (actor === 'human' && message.author_is_bot) {
+      return false
+    }
+    if (needle === '') {
+      return true
+    }
+
+    const parts: string[] = [
+      message.message_id,
+      message.channel_id,
+      message.classification,
+      message.message_at,
+    ]
+    if (message.author_id !== null) {
+      parts.push(message.author_id)
+    }
+    if (message.author_username !== null) {
+      parts.push(message.author_username)
+    }
+    if (message.author_global_name !== null) {
+      parts.push(message.author_global_name)
+    }
+    if (message.content !== '') {
+      parts.push(message.content)
+    }
+    if (message.event_type !== null) {
+      parts.push(message.event_type)
+    }
+    if (message.source_format !== null) {
+      parts.push(message.source_format)
+    }
+    if (message.unparsed_reason !== null) {
+      parts.push(message.unparsed_reason)
+    }
+    for (const embed of message.embeds) {
+      if (embed.title !== null) {
+        parts.push(embed.title)
+      }
+      if (embed.description !== null) {
+        parts.push(embed.description)
+      }
+    }
+
+    return parts.join('\n').toLowerCase().includes(needle)
+  })
+}
+
+export function countDiscordMessages(
+  messages: readonly DiscordChannelMessage[],
+): DiscordMessageCounts {
+  const counts: DiscordMessageCounts = {
+    total: messages.length,
+    join: 0,
+    leave: 0,
+    ban: 0,
+    other: 0,
+    unparsed: 0,
+  }
+  for (const message of messages) {
+    counts[message.classification] += 1
+  }
+  return counts
 }
