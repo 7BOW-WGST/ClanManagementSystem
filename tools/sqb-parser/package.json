@@ -1,0 +1,17 @@
+{
+  "name": "clan-sqb-parser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "poll": "bun run poll.ts",
+    "monitor": "bun run monitor.ts",
+    "status": "bun run status.ts",
+    "resolve-opponents": "bun run resolve-opponents.ts",
+    "typecheck": "bun x tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^7.0.2"
+  }
+}
