@@ -370,6 +370,17 @@ export const MemberListPage: FC<{
                     </td>
                     <td>
                       {formatTimestamp(resolveMemberJoinedAt(member))}
+                      {member.joined_at_unconfirmed ? (
+                        <>
+                          {' '}
+                          <span
+                            class="badge text-bg-warning"
+                            title="Clan join date is unconfirmed; this is a placeholder derived from Discord server joins"
+                          >
+                            unconfirmed join date
+                          </span>
+                        </>
+                      ) : null}
                       {member.unresolved_join_date ? (
                         <>
                           {' '}
@@ -456,6 +467,29 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
               <dt class="col-sm-3">Joined at</dt>
               <dd class="col-sm-9">
                 {formatTimestamp(resolveMemberJoinedAt(props.state.data))}
+                {props.state.data.joined_at_unconfirmed ? (
+                  <>
+                    {' '}
+                    <span
+                      class="badge text-bg-warning"
+                      title="Clan join date is unconfirmed; placeholder derived from Discord server joins"
+                    >
+                      unconfirmed join date
+                    </span>
+                    <div class="small text-muted mt-1">
+                      Clan join date is unconfirmed and currently derived from Discord server
+                      history.
+                    </div>
+                  </>
+                ) : (
+                  <div class="small text-muted mt-1">
+                    Confirmed from{' '}
+                    {props.state.data.joined_at_source === 'warthunder_squadron'
+                      ? 'War Thunder squadron join'
+                      : 'manual entry'}
+                    .
+                  </div>
+                )}
                 {props.state.data.unresolved_join_date ? (
                   <>
                     {' '}

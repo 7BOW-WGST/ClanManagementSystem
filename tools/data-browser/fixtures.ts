@@ -26,7 +26,9 @@ export function writeMemberDb(path: string): void {
         member_id INTEGER PRIMARY KEY,
         nickname TEXT NOT NULL,
         joined_at TEXT,
-        is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
+        is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1)),
+        joined_at_source TEXT NOT NULL DEFAULT 'discord_placeholder'
+          CHECK (joined_at_source IN ('discord_placeholder', 'warthunder_squadron', 'manual'))
       );
       CREATE TABLE nickname_events (
         nickname_event_id INTEGER PRIMARY KEY,

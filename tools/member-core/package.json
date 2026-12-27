@@ -8,6 +8,7 @@
     "import-discord-links": "bun run import-discord-links.ts",
     "import-apel-events": "bun run import-apel-events.ts",
     "link-kick-discord-events": "bun run link-kick-discord-events.ts",
+    "derive-clan-join-dates": "bun run derive-clan-join-dates.ts",
     "add-discord-missing-leaves": "bun run add-discord-missing-leaves.ts",
     "renumber-members-by-join-date": "bun run renumber-members-by-join-date.ts",
     "import-warthunder-accounts": "bun run import-warthunder-accounts.ts",

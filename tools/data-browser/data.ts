@@ -89,6 +89,8 @@ export interface MemberListItem {
   member_id: number
   nickname: string
   joined_at: string | null
+  joined_at_source: string
+  joined_at_unconfirmed: boolean
   is_former: boolean
   first_join_at: string | null
   has_plac_apelowy_kick: boolean
@@ -246,6 +248,7 @@ interface MemberRow {
   nickname: string
   joined_at: string | null
   is_former: number
+  joined_at_source: string
 }
 
 interface DiscordAccountRow {
@@ -272,8 +275,14 @@ const SYNTHETIC_DISCORD_EVENT_SOURCES = {
 }
 
 export function resolveMemberJoinedAt(
-  member: Pick<MemberListItem, 'joined_at' | 'first_join_at' | 'has_plac_apelowy_kick'>,
+  member: Pick<
+    MemberListItem,
+    'joined_at' | 'joined_at_source' | 'first_join_at' | 'has_plac_apelowy_kick'
+  >,
 ): string | null {
+  if (member.joined_at_source !== 'discord_placeholder') {
+    return member.joined_at
+  }
   if (member.has_plac_apelowy_kick) {
     return member.joined_at
   }
@@ -369,11 +378,20 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
   return infoByMember
 }
 
-function withJoinInfo<T extends { member_id: number; joined_at: string | null; is_former: number }>(
+function withJoinInfo<
+  T extends {
+    member_id: number
+    joined_at: string | null
+    is_former: number
+    joined_at_source: string
+  },
+>(
   member: T,
   infoByMember: ReadonlyMap<number, MemberJoinInfo>,
 ): Omit<T, 'is_former'> & {
   is_former: boolean
+  joined_at_source: string
+  joined_at_unconfirmed: boolean
   first_join_at: string | null
   has_plac_apelowy_kick: boolean
   latest_kick_at: string | null
@@ -394,6 +412,8 @@ function withJoinInfo<T extends { member_id: number; joined_at: string | null; i
   return {
     ...member,
     is_former: isFormer,
+    joined_at_source: member.joined_at_source,
+    joined_at_unconfirmed: member.joined_at_source === 'discord_placeholder',
     first_join_at: info.firstJoinAt,
     has_plac_apelowy_kick: info.hasPlacApelowyKick,
     latest_kick_at: info.latestKickAt,
@@ -694,7 +714,7 @@ function memberSearchText(member: MemberListItem): string {
 function readMembers(db: Database): MemberListItem[] {
   const members = db
     .query<MemberRow, []>(
-      'SELECT member_id, nickname, joined_at, is_former FROM members ORDER BY member_id ASC',
+      'SELECT member_id, nickname, joined_at, is_former, joined_at_source FROM members ORDER BY member_id ASC',
     )
     .all()
 
@@ -803,7 +823,7 @@ export function getMemberDetail(
   return withMemberDb(paths.memberDbPath, (db) => {
     const member = db
       .query<MemberRow, [number]>(
-        'SELECT member_id, nickname, joined_at, is_former FROM members WHERE member_id = ?',
+        'SELECT member_id, nickname, joined_at, is_former, joined_at_source FROM members WHERE member_id = ?',
       )
       .get(memberId)
     if (member === null) {

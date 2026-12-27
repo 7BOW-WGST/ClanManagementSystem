@@ -63,6 +63,8 @@ describe('loading member database data', () => {
     const members = expectOk(listMembers(paths))
     expect(members.map((member) => member.nickname)).toEqual(['Alpha', 'Bravo'])
     expect(members[0]?.discord_accounts[0]?.username).toBe('alpha_d')
+    expect(members[0]?.joined_at_source).toBe('discord_placeholder')
+    expect(members[0]?.joined_at_unconfirmed).toBe(true)
     expect(members[0]?.first_join_at).toBe('2023-06-01T00:00:00.000Z')
     expect(members[0]?.has_plac_apelowy_kick).toBe(true)
     expect(members[0]?.latest_kick_at).toBe('2024-09-16T19:16:39.007Z')
@@ -77,6 +79,14 @@ describe('loading member database data', () => {
     expect(resolveMemberJoinedAt(members[1]!)).toBe('2023-12-01T00:00:00.000Z')
     expect(members[1]?.unresolved_join_date).toBe(true)
     expect(members[1]?.unresolved_join_event_count).toBe(1)
+    expect(
+      resolveMemberJoinedAt({
+        joined_at: '2020-02-02T00:00:00.000Z',
+        joined_at_source: 'warthunder_squadron',
+        first_join_at: '2023-12-01T00:00:00.000Z',
+        has_plac_apelowy_kick: true,
+      }),
+    ).toBe('2020-02-02T00:00:00.000Z')
     expect(members[0]?.warthunder_accounts[0]?.wt_id).toBe('9001')
     expect(members[1]?.discord_accounts[0]?.server_name).toBe('Bravo Server')
     expect(members[1]?.warthunder_accounts).toEqual([])

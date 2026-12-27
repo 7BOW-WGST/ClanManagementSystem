@@ -29,7 +29,9 @@ const CREATE_MEMBERS = `
     member_id INTEGER PRIMARY KEY,
     nickname TEXT NOT NULL,
     joined_at TEXT,
-    is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
+    is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1)),
+    joined_at_source TEXT NOT NULL DEFAULT 'discord_placeholder'
+      CHECK (joined_at_source IN ('discord_placeholder', 'warthunder_squadron', 'manual'))
   )
 `
 
@@ -229,6 +231,11 @@ function migrateMemberSchema(db: Database): void {
   if (!renamed.has('is_former')) {
     db.exec(
       'ALTER TABLE members ADD COLUMN is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))',
+    )
+  }
+  if (!renamed.has('joined_at_source')) {
+    db.exec(
+      "ALTER TABLE members ADD COLUMN joined_at_source TEXT NOT NULL DEFAULT 'discord_placeholder' CHECK (joined_at_source IN ('discord_placeholder', 'warthunder_squadron', 'manual'))",
     )
   }
 }

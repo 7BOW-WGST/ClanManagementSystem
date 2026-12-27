@@ -153,7 +153,7 @@ describe('openMemberDatabase migration', () => {
             .query<{ name: string }, []>('PRAGMA table_info(members)')
             .all()
             .map((column) => column.name),
-        ).toEqual(['member_id', 'nickname', 'joined_at', 'is_former'])
+        ).toEqual(['member_id', 'nickname', 'joined_at', 'is_former', 'joined_at_source'])
         expect(
           db
             .query<{ name: string }, []>('PRAGMA table_info(nickname_events)')

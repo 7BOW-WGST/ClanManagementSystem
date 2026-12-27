@@ -78,6 +78,7 @@ describe('members', () => {
     expect(listHtml).toContain('Bravo')
     expect(listHtml).toContain('AlphaWT (main, 7BOW)')
     expect(listHtml).toContain('unresolved join date')
+    expect(listHtml).toContain('unconfirmed join date')
     expect(listHtml).toContain('rejoined after kick')
     expect(listHtml).toContain('/members/1')
 
@@ -111,6 +112,8 @@ describe('members', () => {
     expect(detailHtml).toContain('za brak aktywności')
     expect(detailHtml).toContain('za pisanie wyjątkowych głupot po wyrzuceniu')
     expect(detailHtml).toContain('rejoined after kick')
+    expect(detailHtml).toContain('unconfirmed join date')
+    expect(detailHtml).toContain('Clan join date is unconfirmed')
     expect(detailHtml).toContain('Rejoined after kick: last kick')
     expect(detailHtml).toContain('member active again; no join event recorded')
     expect(detailHtml).toContain('inactivity')

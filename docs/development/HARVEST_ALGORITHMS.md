@@ -167,14 +167,30 @@ Applied result: 180 members renumbered (`177` changed, `3` unchanged), WOJTEK885
 
 ## 7. Member join-date display and unresolved join date
 
-The member list and member detail identity section use the same **member identity join date** rule:
+`members.joined_at` is the effective clan join date with `joined_at_source`:
+
+- `warthunder_squadron` — confirmed from War Thunder squadron join date.
+- `manual` — confirmed manual entry (future).
+- `discord_placeholder` — unconfirmed placeholder derived from Discord server history; flagged in the UI.
+
+Derivation command: `bun run derive-clan-join-dates [--apply]`.
+
+For each member, all linked `warthunder_accounts.squadron_joined_at` values are compared by UTC calendar date with all linked Discord `discord_group_events` `join` dates. A match is accepted when the WT squadron join date is the same date or exactly one day after a Discord join date. The earliest matching WT date is stored as `members.joined_at` with source `warthunder_squadron`; manual rows are skipped; all others keep the Discord placeholder and remain flagged.
+
+Current snapshot: **67 members** confirmed from War Thunder `7BOW` squadron joins; **115 members** remain unconfirmed placeholders. All 67 current matches are single `7BOW` accounts; no member has multiple matching WT accounts.
+
+The member list and member detail identity section use this **member identity join date**:
 
 ```text
-if member has any member_lifecycle_events kick (plac_apelowy):
-  Joined at = members.joined_at (last join)
-else:
-  Joined at = earliest linked Discord join event (first join)
-fallback: members.joined_at when no join event exists (e.g. WOJTEK885)
+if joined_at_source is warthunder_squadron or manual:
+  Joined at = members.joined_at (confirmed; no placeholder flag)
+else (discord_placeholder):
+  if member has any member_lifecycle_events kick (plac_apelowy):
+    Joined at = members.joined_at (last join placeholder)
+  else:
+    Joined at = earliest linked Discord join event (first join placeholder)
+  fallback: members.joined_at when no join event exists (e.g. WOJTEK885)
+  flag: unconfirmed join date
 ```
 
 `members.joined_at` is populated from Discord guild-member `joined_at` (latest server join/rejoin) during roster import. The Discord accounts table on member detail shows this directly as **Last join**.
@@ -189,7 +205,7 @@ A member gets the **unresolved join date** badge when they have a real Discord `
 
 Interpretation: an unlinked Discord leave/ban may mean the member left the server (or may be something else), so the member identity join date is not fully resolved. The badge appears next to **Joined at** on `/members` and in the identity section of `/members/:id`; it is not a generic Discord-event flag.
 
-Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unresolved join date flag.
+Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unresolved join date flag. Confirmed WT-derived dates are unaffected by this placeholder rule; **115** members show the `unconfirmed join date` flag.
 
 ### Rejoined after kick
 
@@ -411,6 +427,7 @@ Current kick resolutions: **322 `linked`**, **92 `synthetic_leave`**, **56 `no_d
 | `bun run import-apel-events` | `tools/member-core` | `plac_apelowy` → `member_lifecycle_events` |
 | `bun run add-discord-missing-leaves` | `tools/member-core` | Synthetic security-breach leaves |
 | `bun run link-kick-discord-events` | `tools/member-core` | Resolve kicks ↔ Discord leave/ban and synthetic leaves |
+| `bun run derive-clan-join-dates` | `tools/member-core` | Derive confirmed WT-based clan join dates; flag Discord placeholders |
 | `bun run renumber-members-by-join-date` | `tools/member-core` | Renumber member IDs by first Discord join |
 | `bun run harvest` | `tools/warthunder-parser` | War Thunder roster snapshot |
 | `bun run import-warthunder-accounts` | `tools/member-core` | War Thunder accounts + open-squadron filtering |

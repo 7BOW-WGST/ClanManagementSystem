@@ -16,6 +16,7 @@ bun run import-discord-events
 bun run import-discord-links
 bun run import-apel-events
 bun run link-kick-discord-events
+bun run derive-clan-join-dates
 bun run import-warthunder-accounts
 bun run prefill-nicknames
 bun run import-nicknames --dry-run
@@ -27,6 +28,7 @@ bun run import-nicknames
 - `import-discord-links` — manually links historical Discord accounts to existing member identities.
 - `import-apel-events` — imports `plac_apelowy` kick events into `member_lifecycle_events`.
 - `link-kick-discord-events` — resolves kicks against Discord leave/ban events and creates missing synthetic leaves.
+- `derive-clan-join-dates` — derives confirmed clan join dates from War Thunder squadron joins matching linked Discord joins (same or next UTC day); others stay flagged as Discord placeholders.
 - `import-warthunder-accounts` — imports the War Thunder account JSON.
 - `prefill-nicknames` — writes `input/nicknames.csv` from the current roster placeholders.
 - `import-nicknames` — imports manual nickname events from `input/nicknames.csv`.
@@ -40,7 +42,9 @@ CREATE TABLE members (
   member_id INTEGER PRIMARY KEY,
   nickname TEXT NOT NULL,
   joined_at TEXT,
-  is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
+  is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1)),
+  joined_at_source TEXT NOT NULL DEFAULT 'discord_placeholder'
+    CHECK (joined_at_source IN ('discord_placeholder', 'warthunder_squadron', 'manual'))
 );
 
 CREATE TABLE discord_accounts (
@@ -112,6 +116,7 @@ CREATE TABLE warthunder_accounts (
 ```
 
 - `members.nickname` is a convenience current value. Until a manual event exists, the Discord importer fills it with `server_name ?? global_name ?? username`.
+- `members.joined_at` is the effective member identity join date; `joined_at_source` is `discord_placeholder`, `warthunder_squadron`, or `manual`.
 - `nickname_events` is the authoritative manual nickname history. The Discord placeholder never creates an event.
 - The current nickname is the latest manual event by `event_at DESC`, then `recorded_at DESC`, then `nickname_event_id DESC`.
 - `members` and `nickname_events` persist across imports. Historically seen members stay in `members`. `members.is_former` marks historical/former identities independent of platform presence.
@@ -175,6 +180,20 @@ bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z --apply
 - Synthetic rows use `source_format = 'security_breach_repair'` by default, with deterministic keys `synthetic:security-breach:<timestamp>:<discord_id>`, so reruns are idempotent.
 - `--source-format <label>` and `--db <path>` override defaults.
 - Raw channel messages and `output/discord-events.json` are never modified.
+
+## Clan Join Dates
+
+```cmd
+bun run derive-clan-join-dates --dry-run
+bun run derive-clan-join-dates --apply
+```
+
+- `members.joined_at` is the effective clan join date; `members.joined_at_source` records provenance.
+- `discord_placeholder` = unconfirmed placeholder derived from Discord server joins (flagged in the browser).
+- `warthunder_squadron` = confirmed from `warthunder_accounts.squadron_joined_at` when a linked Discord account has a `join` event on the same UTC date or exactly the previous UTC date (WT join is same/next date).
+- `manual` rows are preserved and skipped on reruns.
+- Members without a match keep the placeholder and `discord_placeholder` source.
+- Current result: 67 confirmed from 7BOW squadron joins, 115 remain unconfirmed placeholders.
 
 ## Discord Account Links
 
