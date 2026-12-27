@@ -491,6 +491,58 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
 
         <div class="card mb-4">
           <div class="card-body">
+            <h2 class="h5">Clan membership history</h2>
+            {props.state.data.clan_kick_events.length === 0 ? (
+              <p class="text-muted mb-0">No clan kick events are recorded for this member.</p>
+            ) : (
+              <div class="table-responsive">
+                <table class={tableClass}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Event at</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Discord ID</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Source message</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.state.data.clan_kick_events.map((event) => (
+                      <tr>
+                        <td>{formatTimestamp(event.event_at)}</td>
+                        <td>
+                          {event.kick_category === null ? (
+                            '—'
+                          ) : (
+                            <span
+                              class={`badge ${
+                                event.kick_category === 'inactivity'
+                                  ? 'text-bg-warning'
+                                  : 'text-bg-danger'
+                              }`}
+                            >
+                              {event.kick_category}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <code>{event.discord_id}</code>
+                        </td>
+                        <td>{event.reason ?? '—'}</td>
+                        <td>
+                          <code>{event.message_id}</code>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="card-body">
             <h2 class="h5">War Thunder accounts</h2>
             {props.state.data.warthunder_accounts.length === 0 ? (
               <p class="text-muted mb-0">No War Thunder accounts are linked to this member.</p>
@@ -688,6 +740,7 @@ const classificationBadgeClass: Record<DiscordMessageClassification, string> = {
   join: 'text-bg-success',
   leave: 'text-bg-danger',
   ban: 'text-bg-dark',
+  kick: 'text-bg-primary',
   other: 'text-bg-secondary',
   unparsed: 'text-bg-warning',
 }
@@ -715,6 +768,9 @@ export const DiscordMessagesPage: FC<{
     if (props.filters.actor !== '') {
       params.set('actor', props.filters.actor)
     }
+    if (props.filters.channel !== '') {
+      params.set('channel', props.filters.channel)
+    }
     if (pageNumber > 1) {
       params.set('page', String(pageNumber))
     }
@@ -725,6 +781,8 @@ export const DiscordMessagesPage: FC<{
   const startNumber =
     props.filteredCount === 0 ? 0 : (props.page - 1) * props.pageSize + 1
   const endNumber = Math.min(props.page * props.pageSize, props.filteredCount)
+  const selectedChannelId =
+    props.state.status === 'ok' ? props.state.data.meta?.channel_id : undefined
 
   return (
     <Layout title="Discord messages" active="discord-messages">
@@ -756,6 +814,7 @@ export const DiscordMessagesPage: FC<{
                 <span class="badge text-bg-success">join {props.counts.join}</span>{' '}
                 <span class="badge text-bg-danger">leave {props.counts.leave}</span>{' '}
                 <span class="badge text-bg-dark">ban {props.counts.ban}</span>{' '}
+                <span class="badge text-bg-primary">kick {props.counts.kick}</span>{' '}
                 <span class="badge text-bg-secondary">other {props.counts.other}</span>{' '}
                 <span class="badge text-bg-warning">unparsed {props.counts.unparsed}</span>
               </p>
@@ -779,7 +838,22 @@ export const DiscordMessagesPage: FC<{
 
           <form class="card card-body mb-3" method="get" action="/discord/messages">
             <div class="row g-2 align-items-end">
-              <div class="col-lg-4">
+              <div class="col-lg-3">
+                <label class="form-label small" for="discord-message-channel">
+                  Channel
+                </label>
+                <select class="form-select" id="discord-message-channel" name="channel">
+                  {props.state.data.channels.map((channel) => (
+                    <option
+                      value={channel.channel_id}
+                      selected={channel.channel_id === selectedChannelId}
+                    >
+                      {channel.channel_name ?? channel.channel_id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div class="col-lg-3">
                 <label class="form-label small" for="discord-message-q">
                   Search
                 </label>
@@ -808,6 +882,9 @@ export const DiscordMessagesPage: FC<{
                   </option>
                   <option value="ban" selected={props.filters.classification === 'ban'}>
                     ban
+                  </option>
+                  <option value="kick" selected={props.filters.classification === 'kick'}>
+                    kick
                   </option>
                   <option value="other" selected={props.filters.classification === 'other'}>
                     other
@@ -843,9 +920,15 @@ export const DiscordMessagesPage: FC<{
                   <option value="carl_bot_embed" selected={props.filters.source === 'carl_bot_embed'}>
                     carl_bot_embed
                   </option>
+                  <option
+                    value="plac_apelowy_kick"
+                    selected={props.filters.source === 'plac_apelowy_kick'}
+                  >
+                    plac_apelowy_kick
+                  </option>
                 </select>
               </div>
-              <div class="col-sm-4 col-lg-2">
+              <div class="col-sm-4 col-lg-1">
                 <label class="form-label small" for="discord-message-actor">
                   Author
                 </label>
@@ -861,7 +944,7 @@ export const DiscordMessagesPage: FC<{
                   </option>
                 </select>
               </div>
-              <div class="col-lg-2 d-flex gap-2">
+              <div class="col-lg-1 d-flex gap-2">
                 <button class="btn btn-primary flex-grow-1" type="submit">
                   Filter
                 </button>

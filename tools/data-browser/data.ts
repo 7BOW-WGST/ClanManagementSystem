@@ -50,6 +50,16 @@ export interface MemberDiscordEvent {
   source_format: string
 }
 
+export interface MemberClanKickEvent {
+  event_key: string
+  message_id: string
+  discord_id: string
+  event_at: string
+  reason: string | null
+  kick_category: string | null
+  source_format: string
+}
+
 export interface MemberWarthunderAccount {
   wt_id: string
   username: string
@@ -79,6 +89,7 @@ export interface MemberListItem {
 export interface MemberDetail extends MemberListItem {
   nickname_events: NicknameEvent[]
   discord_events: MemberDiscordEvent[]
+  clan_kick_events: MemberClanKickEvent[]
 }
 
 export interface DiscordMeta {
@@ -110,7 +121,13 @@ export interface DiscordRoster {
   members: DiscordMember[]
 }
 
-export type DiscordMessageClassification = 'join' | 'leave' | 'ban' | 'other' | 'unparsed'
+export type DiscordMessageClassification =
+  | 'join'
+  | 'leave'
+  | 'ban'
+  | 'kick'
+  | 'other'
+  | 'unparsed'
 
 export interface DiscordMessageEmbed {
   title: string | null
@@ -147,6 +164,7 @@ export interface DiscordChannelMeta {
 
 export interface DiscordMessageSnapshot {
   meta: DiscordChannelMeta | null
+  channels: DiscordChannelMeta[]
   messages: DiscordChannelMessage[]
 }
 
@@ -155,6 +173,7 @@ export interface DiscordMessageFilters {
   classification: string
   source: string
   actor: string
+  channel: string
 }
 
 export type DiscordMessageCounts = Record<DiscordMessageClassification | 'total', number>
@@ -655,6 +674,16 @@ export function getMemberDetail(
          ORDER BY e.event_at DESC, e.message_id DESC`,
       )
       .all(memberId)
+    const clanKickEvents = db
+      .query<MemberClanKickEvent, [number]>(
+        `SELECT e.event_key, e.message_id, e.discord_id, e.event_at, e.reason,
+                e.kick_category, e.source_format
+         FROM member_lifecycle_events e
+         JOIN discord_accounts a ON a.discord_id = e.discord_id
+         WHERE a.member_id = ? AND e.event_type = 'kick'
+         ORDER BY e.event_at DESC, e.event_key DESC`,
+      )
+      .all(memberId)
     const warthunderAccounts = db
       .query<WarthunderAccountRow, [number]>(
         `SELECT wt_id, member_id, username, ownership_type, squadron, squadron_role, squadron_joined_at
@@ -678,6 +707,7 @@ export function getMemberDetail(
       warthunder_accounts: warthunderAccounts.map(toWarthunderAccount),
       nickname_events: nicknameEvents,
       discord_events: discordEvents,
+      clan_kick_events: clanKickEvents,
     }
   })
 }
@@ -762,6 +792,7 @@ function parseClassification(value: string): DiscordMessageClassification {
     value === 'join' ||
     value === 'leave' ||
     value === 'ban' ||
+    value === 'kick' ||
     value === 'other' ||
     value === 'unparsed'
   ) {
@@ -772,41 +803,49 @@ function parseClassification(value: string): DiscordMessageClassification {
 
 export function loadDiscordMessages(
   paths: DataPaths,
+  channelId?: string,
 ): SourceResult<DiscordMessageSnapshot> {
   return withSqliteDb(paths.discordEventCachePath, 'Discord event cache', (db) => {
-    const metaRow = db
+    const channelRows = db
       .query<DiscordChannelMetaRow, []>(
         `SELECT guild_id, guild_name, channel_id, channel_name, oldest_message_id,
                 newest_message_id, last_synced_at, last_mode
          FROM channel_sync_state
-         ORDER BY last_synced_at DESC
-         LIMIT 1`,
-      )
-      .get()
-    const rows = db
-      .query<DiscordChannelMessageRow, []>(
-        `SELECT message_id, channel_id, author_id, author_username, author_global_name,
-                author_is_bot, message_type, content, embeds_json, message_at,
-                classification, event_type, source_format, unparsed_reason
-         FROM channel_messages
-         ORDER BY LENGTH(message_id) ASC, message_id ASC`,
+         ORDER BY last_synced_at DESC, channel_id ASC`,
       )
       .all()
+    const channels: DiscordChannelMeta[] = channelRows.map((row) => ({
+      guild_id: row.guild_id,
+      guild_name: row.guild_name,
+      channel_id: row.channel_id,
+      channel_name: row.channel_name,
+      oldest_message_id: row.oldest_message_id,
+      newest_message_id: row.newest_message_id,
+      last_synced_at: row.last_synced_at,
+      last_mode: row.last_mode,
+    }))
+    const selected =
+      channelId === undefined
+        ? (channels[0] ?? null)
+        : (channels.find((channel) => channel.channel_id === channelId) ?? channels[0] ?? null)
+
+    const rows =
+      selected === null
+        ? []
+        : db
+            .query<DiscordChannelMessageRow, [string]>(
+              `SELECT message_id, channel_id, author_id, author_username, author_global_name,
+                      author_is_bot, message_type, content, embeds_json, message_at,
+                      classification, event_type, source_format, unparsed_reason
+               FROM channel_messages
+               WHERE channel_id = ?
+               ORDER BY LENGTH(message_id) ASC, message_id ASC`,
+            )
+            .all(selected.channel_id)
 
     return {
-      meta:
-        metaRow === undefined || metaRow === null
-          ? null
-          : {
-              guild_id: metaRow.guild_id,
-              guild_name: metaRow.guild_name,
-              channel_id: metaRow.channel_id,
-              channel_name: metaRow.channel_name,
-              oldest_message_id: metaRow.oldest_message_id,
-              newest_message_id: metaRow.newest_message_id,
-              last_synced_at: metaRow.last_synced_at,
-              last_mode: metaRow.last_mode,
-            },
+      meta: selected,
+      channels,
       messages: rows.map((row) => ({
         message_id: row.message_id,
         channel_id: row.channel_id,
@@ -901,6 +940,7 @@ export function countDiscordMessages(
     join: 0,
     leave: 0,
     ban: 0,
+    kick: 0,
     other: 0,
     unparsed: 0,
   }

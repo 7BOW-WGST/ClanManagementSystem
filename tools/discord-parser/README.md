@@ -22,13 +22,14 @@ bun install
 copy .env.example .env
 ```
 
-Fill in `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_MEMBER_ROLE_IDS`, and `DISCORD_EVENTS_CHANNEL_ID` in `.env`. The role variable is a comma-separated list of qualifying role IDs; a member must have at least one of them to be treated as a clan member. The events channel is `🙋〛nowe_osoby` (`526132432655613974`). The harvester reads this tool-local file explicitly, so it does not depend on the repository-root `.env`.
+Fill in `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_MEMBER_ROLE_IDS`, `DISCORD_EVENTS_CHANNEL_ID`, and `DISCORD_APEL_CHANNEL_ID` in `.env`. The role variable is a comma-separated list of qualifying role IDs; a member must have at least one of them to be treated as a clan member. The events channel is `🙋〛nowe_osoby` (`526132432655613974`); the announcements channel is `🥇〛plac_apelowy` (`706100154532364318`). The harvester reads this tool-local file explicitly, so it does not depend on the repository-root `.env`.
 
 For the current 7BOW setup:
 
 ```dotenv
 DISCORD_MEMBER_ROLE_IDS=526133207339368459,827554967103340585
 DISCORD_EVENTS_CHANNEL_ID=526132432655613974
+DISCORD_APEL_CHANNEL_ID=706100154532364318
 ```
 
 These are `Członek Brygady` and `Weteran`. Members holding either role qualify; holding both produces both IDs in `matched_role_ids`.
@@ -123,6 +124,22 @@ Bans are preserved as a distinct `ban` event type. Bot-authored events remain in
 ```
 
 The cache also feeds the local browser's **Discord messages** review page, where all messages (including legacy formats, chatter, and unparsed entries) can be filtered and inspected.
+
+## plac_apelowy Kick Harvester
+
+```cmd
+cd tools\discord-parser
+bun run harvest-apel
+```
+
+Reads `DISCORD_APEL_CHANNEL_ID` (`🥇〛plac_apelowy`), caches all raw messages in `cache/discord.sqlite`, and writes parsed kick events to `output/discord-apel-events.json`.
+
+- Parses active kick announcements only: `zostaje wyrzucony/wyrzucona`, `zostają/zostaja wyrzuceni`, `zostają wyrzucone`, plus black-list follow-ups (`zostaje dodatkowo dodany do czarnej listy … po wyrzuceniu`) as a second kick.
+- Classifies each kick as `kick_category: "inactivity"` or `"disciplinary"` based on reason keywords; raw reason text is preserved.
+- Ignores promotions, medals, transfers, suspensions, degradations, permits, and chatter.
+- Deduplicates repeated mentions within one clause; repeated kicks across different messages are separate events.
+- Deleted-user placeholder mentions and name-only notices are emitted in `unresolved` instead of being imported.
+- Supports `--full`, `--limit`, `--since`, `--channel`, `--output`; full history first, incremental afterward.
 
 ## Output
 

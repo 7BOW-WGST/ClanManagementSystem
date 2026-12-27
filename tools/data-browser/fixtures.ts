@@ -55,6 +55,19 @@ export function writeMemberDb(path: string): void {
         source TEXT NOT NULL DEFAULT 'auto',
         recorded_at TEXT NOT NULL
       );
+      CREATE TABLE member_lifecycle_events (
+        event_key TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL,
+        discord_id TEXT NOT NULL REFERENCES discord_accounts(discord_id),
+        event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'kick')),
+        event_at TEXT NOT NULL,
+        reason TEXT,
+        kick_category TEXT CHECK (kick_category IN ('inactivity', 'disciplinary')),
+        source_format TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'auto',
+        recorded_at TEXT NOT NULL,
+        UNIQUE (message_id, discord_id, event_type)
+      );
       CREATE TABLE warthunder_accounts (
         wt_id TEXT PRIMARY KEY,
         member_id INTEGER REFERENCES members(member_id),
@@ -172,6 +185,39 @@ export function writeMemberDb(path: string): void {
         '2023-12-01T00:00:00.000Z',
         'bravo_d',
         'discord_system',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+
+    db.run(
+      `INSERT INTO member_lifecycle_events (
+        event_key, message_id, discord_id, event_type, event_at, reason, kick_category,
+        source_format, source, recorded_at
+      ) VALUES (?, ?, ?, 'kick', ?, ?, ?, ?, 'auto', ?)`,
+      [
+        'plac_apelowy:7101:kick:1001',
+        '7101',
+        '1001',
+        '2024-01-10T00:00:00.000Z',
+        'za brak aktywności',
+        'inactivity',
+        'plac_apelowy_kick',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO member_lifecycle_events (
+        event_key, message_id, discord_id, event_type, event_at, reason, kick_category,
+        source_format, source, recorded_at
+      ) VALUES (?, ?, ?, 'kick', ?, ?, ?, ?, 'auto', ?)`,
+      [
+        'plac_apelowy:7102:kick:1001',
+        '7102',
+        '1001',
+        '2024-09-16T19:16:39.007Z',
+        'za pisanie wyjątkowych głupot po wyrzuceniu',
+        'disciplinary',
+        'plac_apelowy_kick',
         '2026-01-01T00:00:00.000Z',
       ],
     )

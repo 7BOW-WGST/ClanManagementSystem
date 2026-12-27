@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path'
-import type { EventsConfig, HarvestConfig } from './types'
+import type { ApelEventsConfig, EventsConfig, HarvestConfig } from './types'
 
 // Resolve paths and the local .env relative to this tool, not the process CWD.
 export const toolDir = import.meta.dir
@@ -131,6 +131,23 @@ export async function loadEventsConfig(): Promise<EventsConfig> {
     eventsOutputPath: localPath(
       process.env.DISCORD_EVENTS_OUTPUT,
       './output/discord-events.json',
+    ),
+  }
+}
+
+// Load configuration for the plac_apelowy kick/membership harvester.
+export async function loadApelConfig(): Promise<ApelEventsConfig> {
+  await loadLocalEnv()
+
+  return {
+    botToken: required('DISCORD_BOT_TOKEN'),
+    guildId: snowflake('DISCORD_GUILD_ID', required('DISCORD_GUILD_ID')),
+    channelId: snowflake('DISCORD_APEL_CHANNEL_ID', required('DISCORD_APEL_CHANNEL_ID')),
+    apiVersion: integerInRange('DISCORD_API_VERSION', 10, 9, 10),
+    cachePath: localPath(process.env.DISCORD_CACHE_PATH, './cache/discord.sqlite'),
+    apelOutputPath: localPath(
+      process.env.DISCORD_APEL_OUTPUT,
+      './output/discord-apel-events.json',
     ),
   }
 }

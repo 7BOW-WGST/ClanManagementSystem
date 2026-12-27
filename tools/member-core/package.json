@@ -5,6 +5,7 @@
   "scripts": {
     "import-discord-roster": "bun run import-discord-roster.ts",
     "import-discord-events": "bun run import-discord-events.ts",
+    "import-apel-events": "bun run import-apel-events.ts",
     "add-discord-missing-leaves": "bun run add-discord-missing-leaves.ts",
     "renumber-members-by-join-date": "bun run renumber-members-by-join-date.ts",
     "import-warthunder-accounts": "bun run import-warthunder-accounts.ts",

@@ -187,14 +187,17 @@ function asClassification(value: string): MessageClassification {
 }
 
 function asEventType(value: string | null): DiscordEventType | null {
-  return value === 'join' || value === 'leave' || value === 'ban' ? value : null
+  return value === 'join' || value === 'leave' || value === 'ban' || value === 'kick'
+    ? value
+    : null
 }
 
 function asSourceFormat(value: string | null): DiscordEventSourceFormat | null {
   return value === 'discord_system' ||
     value === 'carl_bot_plain' ||
     value === 'serverstats_embed' ||
-    value === 'carl_bot_embed'
+    value === 'carl_bot_embed' ||
+    value === 'plac_apelowy_kick'
     ? value
     : null
 }

@@ -98,6 +98,9 @@ describe('loading member database data', () => {
     expect(detail.discord_accounts[0]?.is_current).toBe(true)
     expect(detail.discord_events.map((event) => event.message_id)).toEqual(['7002', '7001'])
     expect(detail.discord_events[0]?.event_type).toBe('leave')
+    expect(detail.clan_kick_events.map((event) => event.message_id)).toEqual(['7102', '7101'])
+    expect(detail.clan_kick_events[0]?.kick_category).toBe('disciplinary')
+    expect(detail.clan_kick_events[1]?.kick_category).toBe('inactivity')
     expect(detail.warthunder_accounts).toHaveLength(1)
     expect(detail.warthunder_accounts[0]?.ownership_type).toBe('main')
     expect(detail.nickname_events.map((event) => event.nickname_event_id)).toEqual([2, 1])
@@ -135,6 +138,7 @@ describe('loading snapshot files', () => {
       join: 1,
       leave: 1,
       ban: 0,
+      kick: 0,
       other: 1,
       unparsed: 1,
     })
@@ -145,6 +149,7 @@ describe('loading snapshot files', () => {
         classification: '',
         source: '',
         actor: '',
+        channel: '',
       }).map((message) => message.message_id),
     ).toEqual(['9004'])
     expect(
@@ -153,6 +158,7 @@ describe('loading snapshot files', () => {
         classification: 'unparsed',
         source: '',
         actor: '',
+        channel: '',
       }).map((message) => message.message_id),
     ).toEqual(['9001'])
     expect(
@@ -161,6 +167,7 @@ describe('loading snapshot files', () => {
         classification: '',
         source: 'serverstats_embed',
         actor: 'bot',
+        channel: '',
       }).map((message) => message.message_id),
     ).toEqual(['9003'])
     expect(
@@ -169,6 +176,7 @@ describe('loading snapshot files', () => {
         classification: '',
         source: '',
         actor: 'human',
+        channel: '',
       }).map((message) => message.message_id),
     ).toEqual(['9002'])
   })

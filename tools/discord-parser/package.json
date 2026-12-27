@@ -5,6 +5,7 @@
   "scripts": {
     "harvest-members": "bun run harvest-members.ts",
     "harvest-events": "bun run harvest-events.ts",
+    "harvest-apel": "bun run harvest-apel.ts",
     "typecheck": "bun x tsc --noEmit",
     "test": "bun test"
   },

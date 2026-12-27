@@ -11,6 +11,7 @@ cd tools\member-core
 bun install
 bun run import-discord-roster
 bun run import-discord-events
+bun run import-apel-events
 bun run import-warthunder-accounts
 bun run prefill-nicknames
 bun run import-nicknames --dry-run
@@ -19,6 +20,7 @@ bun run import-nicknames
 
 - `import-discord-roster` — imports the Discord roster JSON into `output/members.sqlite`.
 - `import-discord-events` — imports Discord join/leave/ban events and links them to persistent Discord accounts.
+- `import-apel-events` — imports `plac_apelowy` kick events into `member_lifecycle_events`.
 - `import-warthunder-accounts` — imports the War Thunder account JSON.
 - `prefill-nicknames` — writes `input/nicknames.csv` from the current roster placeholders.
 - `import-nicknames` — imports manual nickname events from `input/nicknames.csv`.
@@ -53,6 +55,20 @@ CREATE TABLE discord_group_events (
   source_format TEXT NOT NULL,
   source TEXT NOT NULL DEFAULT 'auto',
   recorded_at TEXT NOT NULL
+);
+
+CREATE TABLE member_lifecycle_events (
+  event_key TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL,
+  discord_id TEXT NOT NULL REFERENCES discord_accounts(discord_id),
+  event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'kick')),
+  event_at TEXT NOT NULL,
+  reason TEXT,
+  kick_category TEXT CHECK (kick_category IN ('inactivity', 'disciplinary')),
+  source_format TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'auto',
+  recorded_at TEXT NOT NULL,
+  UNIQUE (message_id, discord_id, event_type)
 );
 
 CREATE TABLE nickname_events (
@@ -134,6 +150,22 @@ bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z --apply
 - Synthetic rows use `source_format = 'security_breach_repair'` by default, with deterministic keys `synthetic:security-breach:<timestamp>:<discord_id>`, so reruns are idempotent.
 - `--source-format <label>` and `--db <path>` override defaults.
 - Raw channel messages and `output/discord-events.json` are never modified.
+
+## plac_apelowy Kick Events
+
+```cmd
+bun run import-apel-events --dry-run
+bun run import-apel-events
+```
+
+Default input: `../discord-parser/output/discord-apel-events.json`.
+
+- Imports `kick` rows into `member_lifecycle_events`, deduplicated by deterministic `event_key` (`plac_apelowy:<message_id>:kick:<discord_id>`).
+- Preserves `kick_category` (`inactivity` or `disciplinary`) and the reason text.
+- Black-list follow-up messages create a separate kick event for the same Discord account.
+- Missing real Discord IDs are created as unlinked historical `discord_accounts` rows.
+- Unresolved entries (name-only notices, deleted-user placeholders) are reported and skipped.
+- Re-imports are idempotent and update changed category/reason fields in place.
 
 ## Nickname CSV
 

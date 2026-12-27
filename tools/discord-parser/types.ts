@@ -19,6 +19,15 @@ export interface EventsConfig {
   eventsOutputPath: string
 }
 
+export interface ApelEventsConfig {
+  botToken: string
+  guildId: string
+  channelId: string
+  apiVersion: number
+  cachePath: string
+  apelOutputPath: string
+}
+
 // A cached guild member row. Discord snowflakes are always stored as text.
 export interface GuildMemberRecord {
   discord_id: string

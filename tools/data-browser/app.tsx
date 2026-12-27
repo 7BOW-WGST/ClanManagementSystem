@@ -73,11 +73,15 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       classification: (c.req.query('kind') ?? '').trim(),
       source: (c.req.query('source') ?? '').trim(),
       actor: (c.req.query('actor') ?? '').trim(),
+      channel: (c.req.query('channel') ?? '').trim(),
     }
     const rawPage = c.req.query('page') ?? '1'
     const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1
     const pageSize = 200
-    const loaded = loadDiscordMessages(paths)
+    const loaded = loadDiscordMessages(
+      paths,
+      filters.channel === '' ? undefined : filters.channel,
+    )
 
     if (loaded.status !== 'ok') {
       const emptyCounts: DiscordMessageCounts = {
@@ -85,6 +89,7 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
         join: 0,
         leave: 0,
         ban: 0,
+        kick: 0,
         other: 0,
         unparsed: 0,
       }
@@ -110,6 +115,7 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       status: 'ok',
       data: {
         meta: loaded.data.meta,
+        channels: loaded.data.channels,
         messages: pageMessages,
       },
     }

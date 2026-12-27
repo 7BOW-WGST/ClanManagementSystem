@@ -31,6 +31,8 @@ Source files are produced by the existing tools:
 ```cmd
 cd tools\member-core
 bun run import-discord-roster
+bun run import-discord-events
+bun run import-apel-events
 bun run import-nicknames
 bun run import-warthunder-accounts
 ```
@@ -39,6 +41,7 @@ bun run import-warthunder-accounts
 cd tools\discord-parser
 bun run harvest-members
 bun run harvest-events
+bun run harvest-apel
 ```
 
 ```cmd
@@ -54,9 +57,9 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | --- | --- |
 | `/` | Status, counts, harvest timestamps, and links for all three data sources. |
 | `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. |
-| `/members/:id` | Member identity, linked Discord accounts with current/historical state, Discord membership history, linked War Thunder accounts, and nickname history. |
+| `/members/:id` | Member identity, linked Discord accounts with current/historical state, Discord membership history, clan kick history with inactivity/disciplinary category, linked War Thunder accounts, and nickname history. |
 | `/discord` | Discord harvest metadata and current roster snapshot. |
-| `/discord/messages` | Cached Discord events-channel messages with class/format/author filters, search, and pagination. |
+| `/discord/messages` | Cached Discord channel messages with channel selector, class/format/author filters, search, and pagination. |
 | `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |
 
 ## Notes

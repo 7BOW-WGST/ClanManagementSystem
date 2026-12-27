@@ -5,4 +5,5 @@ output/raw/
 output/*.sqlite
 output/*.sqlite-*
 output/discord-events.json
+output/discord-apel-events.json
 *.tmp

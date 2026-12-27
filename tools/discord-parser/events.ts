@@ -1,10 +1,11 @@
-export type DiscordEventType = 'join' | 'leave' | 'ban'
+export type DiscordEventType = 'join' | 'leave' | 'ban' | 'kick'
 
 export type DiscordEventSourceFormat =
   | 'discord_system'
   | 'carl_bot_plain'
   | 'serverstats_embed'
   | 'carl_bot_embed'
+  | 'plac_apelowy_kick'
 
 export type MessageClassification = DiscordEventType | 'other' | 'unparsed'
 
@@ -118,6 +119,7 @@ const EMPTY_SOURCE_FORMATS: Record<DiscordEventSourceFormat, number> = {
   carl_bot_plain: 0,
   serverstats_embed: 0,
   carl_bot_embed: 0,
+  plac_apelowy_kick: 0,
 }
 
 // Discord returns this generic snowflake for all deleted accounts.
