@@ -1,5 +1,10 @@
 import type { APIGuild, APIGuildMember, APIUser } from 'discord-api-types/v10'
-import type { GuildMemberRecord, RosterMember, RosterOutput } from './types'
+import type {
+  GuildMemberRecord,
+  RosterMember,
+  RosterOutput,
+  ServerMembersOutput,
+} from './types'
 
 export interface RosterFilterOptions {
   includeBots: boolean
@@ -135,6 +140,39 @@ export function buildRosterOutput(input: RosterOutputInput): RosterOutput {
       pending_count: input.pendingCount,
       role_filtered_count: input.roleFilteredCount,
       required_role_ids: [...input.requiredRoleIds],
+    },
+    members,
+  }
+}
+
+export function buildServerMembersOutput(input: {
+  guild: Pick<APIGuild, 'id' | 'name'>
+  fetchedAt: string
+  members: APIGuildMember[]
+}): ServerMembersOutput {
+  const members = input.members
+    .map((member) => ({
+      discord_id: member.user.id,
+      username: member.user.username,
+      global_name: member.user.global_name ?? null,
+      is_bot: member.user.bot === true,
+      pending: member.pending === true,
+    }))
+    .sort(
+      (left, right) =>
+        left.discord_id.localeCompare(right.discord_id) ||
+        left.username.localeCompare(right.username),
+    )
+  const botCount = members.filter((member) => member.is_bot).length
+  return {
+    meta: {
+      guild_id: input.guild.id,
+      guild_name: input.guild.name,
+      fetched_at: input.fetchedAt,
+      source: 'auto',
+      member_count: members.length,
+      human_count: members.length - botCount,
+      bot_count: botCount,
     },
     members,
   }

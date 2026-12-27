@@ -68,6 +68,19 @@ export function writeMemberDb(path: string): void {
         recorded_at TEXT NOT NULL,
         UNIQUE (message_id, discord_id, event_type)
       );
+      CREATE TABLE member_kick_discord_links (
+        kick_event_key TEXT PRIMARY KEY REFERENCES member_lifecycle_events(event_key),
+        resolution TEXT NOT NULL CHECK (resolution IN (
+          'linked',
+          'synthetic_leave',
+          'no_discord_leave'
+        )),
+        discord_event_message_id TEXT UNIQUE REFERENCES discord_group_events(message_id),
+        time_delta_seconds INTEGER,
+        match_method TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'auto',
+        linked_at TEXT NOT NULL
+      );
       CREATE TABLE warthunder_accounts (
         wt_id TEXT PRIMARY KEY,
         member_id INTEGER REFERENCES members(member_id),
@@ -218,6 +231,40 @@ export function writeMemberDb(path: string): void {
         'za pisanie wyjątkowych głupot po wyrzuceniu',
         'disciplinary',
         'plac_apelowy_kick',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, 'leave', ?, NULL, 'plac_apelowy_kick_repair', 'auto', ?)`,
+      [
+        'synthetic:plac-kick:7102:1001',
+        '1001',
+        '2024-09-16T19:16:39.007Z',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO member_kick_discord_links (
+        kick_event_key, resolution, discord_event_message_id, time_delta_seconds,
+        match_method, source, linked_at
+      ) VALUES (?, 'linked', ?, ?, 'before_next_kick_message', 'auto', ?)`,
+      [
+        'plac_apelowy:7101:kick:1001',
+        '7002',
+        1900800,
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO member_kick_discord_links (
+        kick_event_key, resolution, discord_event_message_id, time_delta_seconds,
+        match_method, source, linked_at
+      ) VALUES (?, 'synthetic_leave', ?, 0, 'missing_leave_not_on_server', 'auto', ?)`,
+      [
+        'plac_apelowy:7102:kick:1001',
+        'synthetic:plac-kick:7102:1001',
         '2026-01-01T00:00:00.000Z',
       ],
     )

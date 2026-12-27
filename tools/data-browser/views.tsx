@@ -503,6 +503,7 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                       <th scope="col">Category</th>
                       <th scope="col">Discord ID</th>
                       <th scope="col">Reason</th>
+                      <th scope="col">Discord resolution</th>
                       <th scope="col">Source message</th>
                     </tr>
                   </thead>
@@ -529,6 +530,38 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                           <code>{event.discord_id}</code>
                         </td>
                         <td>{event.reason ?? '—'}</td>
+                        <td class="small">
+                          {event.resolution === 'linked' ? (
+                            <>
+                              <span
+                                class={`badge ${
+                                  event.discord_event_type === 'ban'
+                                    ? 'text-bg-dark'
+                                    : 'text-bg-danger'
+                                }`}
+                              >
+                                {event.discord_event_type ?? 'discord'}
+                              </span>{' '}
+                              {formatTimestamp(event.discord_event_at)}
+                              {event.time_delta_seconds !== null ? (
+                                <span class="text-muted">
+                                  {' '}
+                                  ({event.time_delta_seconds > 0 ? '+' : ''}
+                                  {event.time_delta_seconds}s)
+                                </span>
+                              ) : null}
+                            </>
+                          ) : event.resolution === 'synthetic_leave' ? (
+                            <>
+                              <span class="badge text-bg-warning">synthetic leave</span>{' '}
+                              {formatTimestamp(event.discord_event_at)}
+                            </>
+                          ) : event.resolution === 'no_discord_leave' ? (
+                            <span class="badge text-bg-secondary">no Discord leave</span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
                         <td>
                           <code>{event.message_id}</code>
                         </td>

@@ -52,6 +52,8 @@ bun run harvest-members --output .\output\roster.json
 
 Bots, pending members, and members without a qualifying role are excluded by default. The run prints counts for fetched, kept, bot, pending, and role-filtered members.
 
+It also writes `output/discord-server-members.json`, a snapshot of **all** current guild members (not role-filtered). This file is used by `member-core` kick resolution to determine whether an account is still on the server.
+
 ## Membership Events Harvester
 
 ```cmd
@@ -206,11 +208,11 @@ Run those commands from `tools/member-core/`.
 
 Raw roster snapshots are upserted into `cache/discord.sqlite` using Bun's native `bun:sqlite`. The cache preserves `first_seen_at`, refreshes `last_seen_at`, and records each roster run. It does **not** infer departures from absence.
 
-The same cache stores every fetched message from the events channel in `channel_messages` (raw content, embeds, author, message type, timestamps, and classification), plus `channel_sync_state` and `event_runs` metadata for `harvest-events`.
+The same cache stores every fetched message from the events channel in `channel_messages` (raw content, embeds, author, message type, timestamps, and classification), plus `channel_sync_state` and `event_runs` metadata for `harvest-events` and `harvest-apel`.
 
 Existing cache files are migrated automatically: missing `global_name`, `joined_at`, and `matched_role_ids_json` columns are added with `ALTER TABLE`, as is `roster_runs.role_filtered_count`. No cache wipe is required. Older rows keep `null`/empty values until the next harvest updates them.
 
-`cache/` and `output/raw/` are gitignored, as is `output/discord-events.json`.
+`cache/` and `output/raw/` are gitignored, as are `output/discord-events.json`, `output/discord-apel-events.json`, and `output/discord-server-members.json`.
 
 ## Validation
 

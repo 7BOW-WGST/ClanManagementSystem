@@ -2,7 +2,7 @@
   "meta": {
     "guild_id": "526132432655613972",
     "guild_name": "7 Brygada Obrony Wybrzeża WGST",
-    "fetched_at": "2026-12-26T14:03:17.619Z",
+    "fetched_at": "2026-12-27T12:36:02.398Z",
     "source": "auto",
     "bot_user_id": "1563371571840679986",
     "bot_user_name": "7BOW Clan Management Bot",
@@ -400,7 +400,7 @@
     {
       "discord_id": "1261354980737155157",
       "username": "dejvciolo_sigmowo",
-      "global_name": "Crocodiltchiki",
+      "global_name": "Mandarinson",
       "server_name": "Cicho_Ciemny0789 (Dejvcio)",
       "joined_at": "2025-02-15T09:05:59.363000+00:00",
       "matched_role_ids": [
@@ -868,16 +868,6 @@
       ]
     },
     {
-      "discord_id": "871864436854517821",
-      "username": "errorek2137",
-      "global_name": "Patrykos10",
-      "server_name": "karzel_w_kiblu (Patrykos10)",
-      "joined_at": "2021-12-01T07:28:33.603000+00:00",
-      "matched_role_ids": [
-        "526133207339368459"
-      ]
-    },
-    {
       "discord_id": "344145228761923585",
       "username": "szopshop",
       "global_name": "Damir",
@@ -1191,7 +1181,7 @@
       "discord_id": "248506838465642497",
       "username": "misiocraft12",
       "global_name": "Geralt",
-      "server_name": "misiocraft12 (Ej Geralt)",
+      "server_name": "misiocraft12 (Geralt)",
       "joined_at": "2021-04-23T05:59:41.938000+00:00",
       "matched_role_ids": [
         "526133207339368459"
@@ -1333,6 +1323,16 @@
       "global_name": "✙AdamWitman✙",
       "server_name": "pasza303",
       "joined_at": "2021-05-23T16:28:46.861000+00:00",
+      "matched_role_ids": [
+        "526133207339368459"
+      ]
+    },
+    {
+      "discord_id": "871864436854517821",
+      "username": "errorek2137",
+      "global_name": "Patrykos10",
+      "server_name": "Patrykos10",
+      "joined_at": "2021-12-01T07:28:33.603000+00:00",
       "matched_role_ids": [
         "526133207339368459"
       ]
@@ -1810,7 +1810,7 @@
     {
       "discord_id": "1327937063718223966",
       "username": "chnoaaa_30235",
-      "global_name": "hustonmamyproblem",
+      "global_name": "pawella",
       "server_name": "Эдвард Гирек (czIkIta)",
       "joined_at": "2026-01-17T15:19:56.817000+00:00",
       "matched_role_ids": [

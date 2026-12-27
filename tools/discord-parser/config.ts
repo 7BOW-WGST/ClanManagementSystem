@@ -115,6 +115,10 @@ export async function loadConfig(): Promise<HarvestConfig> {
     pageSize: integerInRange('DISCORD_MEMBER_PAGE_SIZE', 1000, 1, 1000),
     cachePath: localPath(process.env.DISCORD_CACHE_PATH, './cache/discord.sqlite'),
     outputPath: localPath(process.env.DISCORD_MEMBERS_OUTPUT, './output/discord-members.json'),
+    serverMembersOutputPath: localPath(
+      process.env.DISCORD_SERVER_MEMBERS_OUTPUT,
+      './output/discord-server-members.json',
+    ),
   }
 }
 

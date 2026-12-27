@@ -58,6 +58,12 @@ export interface MemberClanKickEvent {
   reason: string | null
   kick_category: string | null
   source_format: string
+  resolution: string | null
+  time_delta_seconds: number | null
+  discord_event_message_id: string | null
+  discord_event_type: string | null
+  discord_event_at: string | null
+  discord_event_source_format: string | null
 }
 
 export interface MemberWarthunderAccount {
@@ -677,9 +683,14 @@ export function getMemberDetail(
     const clanKickEvents = db
       .query<MemberClanKickEvent, [number]>(
         `SELECT e.event_key, e.message_id, e.discord_id, e.event_at, e.reason,
-                e.kick_category, e.source_format
+                e.kick_category, e.source_format,
+                l.resolution, l.time_delta_seconds, l.discord_event_message_id,
+                dg.event_type AS discord_event_type, dg.event_at AS discord_event_at,
+                dg.source_format AS discord_event_source_format
          FROM member_lifecycle_events e
          JOIN discord_accounts a ON a.discord_id = e.discord_id
+         LEFT JOIN member_kick_discord_links l ON l.kick_event_key = e.event_key
+         LEFT JOIN discord_group_events dg ON dg.message_id = l.discord_event_message_id
          WHERE a.member_id = ? AND e.event_type = 'kick'
          ORDER BY e.event_at DESC, e.event_key DESC`,
       )

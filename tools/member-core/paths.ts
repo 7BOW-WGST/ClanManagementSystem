@@ -15,6 +15,10 @@ export const defaultApelEventsPath = resolve(
   toolDir,
   '../discord-parser/output/discord-apel-events.json',
 )
+export const defaultServerMembersPath = resolve(
+  toolDir,
+  '../discord-parser/output/discord-server-members.json',
+)
 export const defaultNicknameCsvPath = resolve(toolDir, './input/nicknames.csv')
 export const defaultWarthunderLinksPath = resolve(toolDir, './input/warthunder-links.csv')
 export const defaultWarthunderOpenAllowlistPath = resolve(

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { GuildMemberFlags, type APIGuildMember } from 'discord-api-types/v10'
 import {
   buildRosterOutput,
+  buildServerMembersOutput,
   filterRoster,
   matchingRoleIds,
   sortRosterMembers,
@@ -223,5 +224,46 @@ describe('buildRosterOutput', () => {
         matched_role_ids: [MEMBER_ROLE],
       },
     ])
+  })
+})
+
+describe('buildServerMembersOutput', () => {
+  test('includes all members sorted by ID with bot counts', () => {
+    const output = buildServerMembersOutput({
+      guild: { id: 'guild-1', name: '7BOW' },
+      fetchedAt: '2026-01-01T00:00:00.000Z',
+      members: [
+        member({ id: '2', username: 'bot', bot: true }),
+        member({ id: '1', username: 'human', globalName: 'Human' }),
+      ],
+    })
+
+    expect(output).toEqual({
+      meta: {
+        guild_id: 'guild-1',
+        guild_name: '7BOW',
+        fetched_at: '2026-01-01T00:00:00.000Z',
+        source: 'auto',
+        member_count: 2,
+        human_count: 1,
+        bot_count: 1,
+      },
+      members: [
+        {
+          discord_id: '1',
+          username: 'human',
+          global_name: 'Human',
+          is_bot: false,
+          pending: false,
+        },
+        {
+          discord_id: '2',
+          username: 'bot',
+          global_name: null,
+          is_bot: true,
+          pending: false,
+        },
+      ],
+    })
   })
 })

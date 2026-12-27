@@ -8,6 +8,7 @@ export interface HarvestConfig {
   pageSize: number
   cachePath: string
   outputPath: string
+  serverMembersOutputPath: string
 }
 
 export interface EventsConfig {
@@ -74,4 +75,25 @@ export interface RosterOutput {
 
 export interface FetchMembersOptions {
   limit?: number
+}
+
+export interface ServerMemberSnapshot {
+  discord_id: string
+  username: string
+  global_name: string | null
+  is_bot: boolean
+  pending: boolean
+}
+
+export interface ServerMembersOutput {
+  meta: {
+    guild_id: string
+    guild_name: string
+    fetched_at: string
+    source: 'auto'
+    member_count: number
+    human_count: number
+    bot_count: number
+  }
+  members: ServerMemberSnapshot[]
 }

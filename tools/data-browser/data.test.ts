@@ -96,11 +96,21 @@ describe('loading member database data', () => {
     expect(detail.nickname).toBe('Alpha')
     expect(detail.discord_accounts).toHaveLength(1)
     expect(detail.discord_accounts[0]?.is_current).toBe(true)
-    expect(detail.discord_events.map((event) => event.message_id)).toEqual(['7002', '7001'])
+    expect(detail.discord_events.map((event) => event.message_id)).toEqual([
+      'synthetic:plac-kick:7102:1001',
+      '7002',
+      '7001',
+    ])
     expect(detail.discord_events[0]?.event_type).toBe('leave')
+    expect(detail.discord_events[0]?.source_format).toBe('plac_apelowy_kick_repair')
     expect(detail.clan_kick_events.map((event) => event.message_id)).toEqual(['7102', '7101'])
     expect(detail.clan_kick_events[0]?.kick_category).toBe('disciplinary')
+    expect(detail.clan_kick_events[0]?.resolution).toBe('synthetic_leave')
+    expect(detail.clan_kick_events[0]?.discord_event_at).toBe('2024-09-16T19:16:39.007Z')
     expect(detail.clan_kick_events[1]?.kick_category).toBe('inactivity')
+    expect(detail.clan_kick_events[1]?.resolution).toBe('linked')
+    expect(detail.clan_kick_events[1]?.discord_event_type).toBe('leave')
+    expect(detail.clan_kick_events[1]?.time_delta_seconds).toBe(1900800)
     expect(detail.warthunder_accounts).toHaveLength(1)
     expect(detail.warthunder_accounts[0]?.ownership_type).toBe('main')
     expect(detail.nickname_events.map((event) => event.nickname_event_id)).toEqual([2, 1])

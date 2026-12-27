@@ -3,13 +3,20 @@ import { dirname, resolve } from 'node:path'
 import { RosterCache } from './cache'
 import { loadConfig } from './config'
 import { DiscordSource } from './discord'
-import { buildRosterOutput, filterRoster, matchingRoleIds, toGuildMemberRecord } from './roster'
+import {
+  buildRosterOutput,
+  buildServerMembersOutput,
+  filterRoster,
+  matchingRoleIds,
+  toGuildMemberRecord,
+} from './roster'
 
 interface CliOptions {
   includeBots: boolean
   includePending: boolean
   limit?: number
   output?: string
+  serverMembersOutput?: string
   help: boolean
 }
 
@@ -22,6 +29,7 @@ Options:
   --include-pending    Include members pending screening (excluded by default)
   --limit <n>          Fetch at most n members (smoke testing)
   --output <path>      Override the output JSON path
+  --server-members-output <path>  Override the all-server-members snapshot path
   -h, --help           Show this help
 `
 
@@ -62,6 +70,13 @@ function parseCli(argv: string[]): CliOptions {
           throw new Error('--output requires a value.')
         }
         options.output = argv[index]
+        break
+      case '--server-members-output':
+        index += 1
+        if (argv[index] === undefined) {
+          throw new Error('--server-members-output requires a value.')
+        }
+        options.serverMembersOutput = argv[index]
         break
       case '-h':
       case '--help':
@@ -119,7 +134,12 @@ async function main(): Promise<void> {
 
   const config = await loadConfig()
   const outputPath = cli.output === undefined ? config.outputPath : resolve(process.cwd(), cli.output)
+  const serverMembersOutputPath =
+    cli.serverMembersOutput === undefined
+      ? config.serverMembersOutputPath
+      : resolve(process.cwd(), cli.serverMembersOutput)
   mkdirSync(dirname(outputPath), { recursive: true })
+  mkdirSync(dirname(serverMembersOutputPath), { recursive: true })
 
   const cache = new RosterCache(config.cachePath)
   try {
@@ -182,7 +202,15 @@ async function main(): Promise<void> {
 
     await Bun.write(outputPath, `${JSON.stringify(output, null, 2)}\n`)
 
+    const serverMembersOutput = buildServerMembersOutput({
+      guild,
+      fetchedAt,
+      members: allMembers,
+    })
+    await Bun.write(serverMembersOutputPath, `${JSON.stringify(serverMembersOutput, null, 2)}\n`)
+
     console.log(`Roster written to ${outputPath}`)
+    console.log(`Server member snapshot written to ${serverMembersOutputPath}`)
     console.log(
       `fetched=${filtered.fetchedCount} kept=${filtered.keptCount} ` +
         `bots=${filtered.botCount} pending=${filtered.pendingCount} ` +

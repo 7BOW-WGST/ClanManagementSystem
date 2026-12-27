@@ -110,6 +110,36 @@ const CREATE_MEMBER_LIFECYCLE_EVENTS_INDEX = `
   ON member_lifecycle_events(discord_id, event_at)
 `
 
+const CREATE_MEMBER_KICK_DISCORD_LINKS = `
+  CREATE TABLE IF NOT EXISTS member_kick_discord_links (
+    kick_event_key TEXT PRIMARY KEY REFERENCES member_lifecycle_events(event_key),
+    resolution TEXT NOT NULL CHECK (resolution IN (
+      'linked',
+      'synthetic_leave',
+      'no_discord_leave'
+    )),
+    discord_event_message_id TEXT UNIQUE REFERENCES discord_group_events(message_id),
+    time_delta_seconds INTEGER,
+    match_method TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'auto',
+    linked_at TEXT NOT NULL,
+    CHECK (
+      (resolution IN ('linked', 'synthetic_leave')
+        AND discord_event_message_id IS NOT NULL
+        AND time_delta_seconds IS NOT NULL)
+      OR
+      (resolution = 'no_discord_leave'
+        AND discord_event_message_id IS NULL
+        AND time_delta_seconds IS NULL)
+    )
+  )
+`
+
+const CREATE_MEMBER_KICK_DISCORD_LINKS_INDEX = `
+  CREATE INDEX IF NOT EXISTS idx_member_kick_discord_links_resolution
+  ON member_kick_discord_links(resolution)
+`
+
 const CREATE_WARTHUNDER_ACCOUNTS = `
   CREATE TABLE IF NOT EXISTS warthunder_accounts (
     wt_id TEXT PRIMARY KEY,
@@ -289,6 +319,8 @@ export function openMemberDatabase(path: string): Database {
   db.exec(CREATE_DISCORD_GROUP_EVENTS_INDEX)
   db.exec(CREATE_MEMBER_LIFECYCLE_EVENTS)
   db.exec(CREATE_MEMBER_LIFECYCLE_EVENTS_INDEX)
+  db.exec(CREATE_MEMBER_KICK_DISCORD_LINKS)
+  db.exec(CREATE_MEMBER_KICK_DISCORD_LINKS_INDEX)
   db.exec(CREATE_WARTHUNDER_ACCOUNTS)
   migrateWarthunderAccountsSchema(db)
   db.exec(CREATE_WARTHUNDER_ACCOUNTS_INDEX)

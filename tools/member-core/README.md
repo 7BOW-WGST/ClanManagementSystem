@@ -12,6 +12,7 @@ bun install
 bun run import-discord-roster
 bun run import-discord-events
 bun run import-apel-events
+bun run link-kick-discord-events
 bun run import-warthunder-accounts
 bun run prefill-nicknames
 bun run import-nicknames --dry-run
@@ -21,6 +22,7 @@ bun run import-nicknames
 - `import-discord-roster` — imports the Discord roster JSON into `output/members.sqlite`.
 - `import-discord-events` — imports Discord join/leave/ban events and links them to persistent Discord accounts.
 - `import-apel-events` — imports `plac_apelowy` kick events into `member_lifecycle_events`.
+- `link-kick-discord-events` — resolves kicks against Discord leave/ban events and creates missing synthetic leaves.
 - `import-warthunder-accounts` — imports the War Thunder account JSON.
 - `prefill-nicknames` — writes `input/nicknames.csv` from the current roster placeholders.
 - `import-nicknames` — imports manual nickname events from `input/nicknames.csv`.
@@ -69,6 +71,16 @@ CREATE TABLE member_lifecycle_events (
   source TEXT NOT NULL DEFAULT 'auto',
   recorded_at TEXT NOT NULL,
   UNIQUE (message_id, discord_id, event_type)
+);
+
+CREATE TABLE member_kick_discord_links (
+  kick_event_key TEXT PRIMARY KEY REFERENCES member_lifecycle_events(event_key),
+  resolution TEXT NOT NULL CHECK (resolution IN ('linked', 'synthetic_leave', 'no_discord_leave')),
+  discord_event_message_id TEXT UNIQUE REFERENCES discord_group_events(message_id),
+  time_delta_seconds INTEGER,
+  match_method TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'auto',
+  linked_at TEXT NOT NULL
 );
 
 CREATE TABLE nickname_events (
@@ -166,6 +178,20 @@ Default input: `../discord-parser/output/discord-apel-events.json`.
 - Missing real Discord IDs are created as unlinked historical `discord_accounts` rows.
 - Unresolved entries (name-only notices, deleted-user placeholders) are reported and skipped.
 - Re-imports are idempotent and update changed category/reason fields in place.
+
+## Kick ↔ Discord Leave Resolution
+
+```cmd
+bun run link-kick-discord-events
+bun run link-kick-discord-events --apply
+```
+
+- Reads current all-guild member IDs from `../discord-parser/output/discord-server-members.json` (run `bun run harvest-members` in `discord-parser` first).
+- Resolves each kick into `linked`, `synthetic_leave`, or `no_discord_leave` using the next kick-message boundary, pre-kick 15-minute window, and later Discord membership events.
+- Creates `plac_apelowy_kick_repair` synthetic leaves at the kick message timestamp for missing registrations.
+- Rebuilds all auto links/synthetic leaves in one transaction on `--apply`; dry run makes no writes.
+- Uses `--db <path>` and `--server-members <path>` overrides when needed.
+- Current data result: 322 linked, 92 synthetic leaves, 56 no Discord leave (470 total).
 
 ## Nickname CSV
 
