@@ -106,6 +106,21 @@ Default input: `../discord-parser/output/discord-events.json`.
 - Roster import can run before or after event import; a later roster match links the existing account rather than creating a duplicate.
 - On the current dataset this creates 1,520 unlinked accounts for 3,180 events and links 304 events to the 179 current member accounts, for 1,700 Discord accounts and 3,484 events total.
 
+## Discord Security Breach Repair
+
+Add missing `leave` events when the logging bot was kicked during an incident:
+
+```cmd
+bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z
+bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z --apply
+```
+
+- Dry run by default; `--apply` writes synthetic leave events.
+- Applies to accounts whose last event at/before `--at` was `join` and whose next event after `--at` is not `leave`/`ban` (or has no later events).
+- Synthetic rows use `source_format = 'security_breach_repair'` by default, with deterministic keys `synthetic:security-breach:<timestamp>:<discord_id>`, so reruns are idempotent.
+- `--source-format <label>` and `--db <path>` override defaults.
+- Raw channel messages and `output/discord-events.json` are never modified.
+
 ## Nickname CSV
 
 `input/nicknames.csv` is editable and has exactly two columns:
