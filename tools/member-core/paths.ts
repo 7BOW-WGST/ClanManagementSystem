@@ -20,6 +20,7 @@ export const defaultServerMembersPath = resolve(
   '../discord-parser/output/discord-server-members.json',
 )
 export const defaultNicknameCsvPath = resolve(toolDir, './input/nicknames.csv')
+export const defaultDiscordLinksPath = resolve(toolDir, './input/discord-links.csv')
 export const defaultWarthunderLinksPath = resolve(toolDir, './input/warthunder-links.csv')
 export const defaultWarthunderOpenAllowlistPath = resolve(
   toolDir,

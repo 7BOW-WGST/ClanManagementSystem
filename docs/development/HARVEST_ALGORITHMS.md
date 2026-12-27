@@ -400,6 +400,7 @@ Current kick resolutions: **322 `linked`**, **92 `synthetic_leave`**, **56 `no_d
 | `bun run harvest-apel` | `tools/discord-parser` | `plac_apelowy` kick events |
 | `bun run import-discord-roster` | `tools/member-core` | Current roster → `members`/`discord_accounts` |
 | `bun run import-discord-events` | `tools/member-core` | `nowe_osoby` → `discord_group_events` |
+| `bun run import-discord-links` | `tools/member-core` | Manually link historical Discord accounts (`discord_id,member_id`) |
 | `bun run import-apel-events` | `tools/member-core` | `plac_apelowy` → `member_lifecycle_events` |
 | `bun run add-discord-missing-leaves` | `tools/member-core` | Synthetic security-breach leaves |
 | `bun run link-kick-discord-events` | `tools/member-core` | Resolve kicks ↔ Discord leave/ban and synthetic leaves |

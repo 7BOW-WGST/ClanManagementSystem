@@ -13,6 +13,7 @@ cd tools\member-core
 bun install
 bun run import-discord-roster
 bun run import-discord-events
+bun run import-discord-links
 bun run import-apel-events
 bun run link-kick-discord-events
 bun run import-warthunder-accounts
@@ -23,6 +24,7 @@ bun run import-nicknames
 
 - `import-discord-roster` — imports the Discord roster JSON into `output/members.sqlite`.
 - `import-discord-events` — imports Discord join/leave/ban events and links them to persistent Discord accounts.
+- `import-discord-links` — manually links historical Discord accounts to existing member identities.
 - `import-apel-events` — imports `plac_apelowy` kick events into `member_lifecycle_events`.
 - `link-kick-discord-events` — resolves kicks against Discord leave/ban events and creates missing synthetic leaves.
 - `import-warthunder-accounts` — imports the War Thunder account JSON.
@@ -164,6 +166,28 @@ bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z --apply
 - Synthetic rows use `source_format = 'security_breach_repair'` by default, with deterministic keys `synthetic:security-breach:<timestamp>:<discord_id>`, so reruns are idempotent.
 - `--source-format <label>` and `--db <path>` override defaults.
 - Raw channel messages and `output/discord-events.json` are never modified.
+
+## Discord Account Links
+
+```cmd
+bun run import-discord-links --dry-run
+bun run import-discord-links
+```
+
+CSV format (`input/discord-links.csv`) requires only:
+
+```csv
+discord_id,member_id
+123456789012345678,42
+```
+
+- `username` is not needed; names come from `discord_accounts` and event history. Extra columns are ignored.
+- `discord_id` must exist in `discord_accounts`; `member_id` must exist in `members`.
+- Unlinked accounts (`member_id NULL`) are linked by setting `member_id`, preserving `is_current`, username, dates, and all history.
+- Already-linked accounts are skipped when the member matches; moving an account to another member requires `--reassign`.
+- Multiple Discord accounts per member are allowed; one `discord_id` always stays one account row.
+- Idempotent; validates `PRAGMA foreign_key_check` on apply.
+- Supports `--input <path>` and `--db <path>`.
 
 ## plac_apelowy Kick Events
 

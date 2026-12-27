@@ -5,6 +5,7 @@
   "scripts": {
     "import-discord-roster": "bun run import-discord-roster.ts",
     "import-discord-events": "bun run import-discord-events.ts",
+    "import-discord-links": "bun run import-discord-links.ts",
     "import-apel-events": "bun run import-apel-events.ts",
     "link-kick-discord-events": "bun run link-kick-discord-events.ts",
     "add-discord-missing-leaves": "bun run add-discord-missing-leaves.ts",
