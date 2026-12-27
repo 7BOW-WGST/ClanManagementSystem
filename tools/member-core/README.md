@@ -106,6 +106,20 @@ Default input: `../discord-parser/output/discord-events.json`.
 - Roster import can run before or after event import; a later roster match links the existing account rather than creating a duplicate.
 - On the current dataset this creates 1,520 unlinked accounts for 3,180 events and links 304 events to the 179 current member accounts, for 1,700 Discord accounts and 3,484 events total.
 
+## Member ID Ordering
+
+```cmd
+bun run renumber-members-by-join-date --creator-discord-id 394903131244462080
+bun run renumber-members-by-join-date --creator-discord-id 394903131244462080 --apply
+```
+
+- Pins the creator (`WOJTEK885`) to `member_id = 1`.
+- Orders all other members by their earliest `discord_group_events` join event, with deterministic message-ID tie-breaking.
+- Uses two-phase temporary IDs inside a transaction with deferred foreign keys to update `members`, `discord_accounts`, `nickname_events`, and `warthunder_accounts` safely.
+- Remaps the `member_id` column in `input/warthunder-links.csv` so manual links follow the same people.
+- Dry run by default; prints the full old → new mapping before applying.
+- Supports `--db <path>` and `--links <path>`.
+
 ## Discord Security Breach Repair
 
 Add missing `leave` events when the logging bot was kicked during an incident:
