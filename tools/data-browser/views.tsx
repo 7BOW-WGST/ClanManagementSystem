@@ -1,4 +1,5 @@
 import type { FC, PropsWithChildren } from 'hono/jsx'
+import { resolveMemberJoinedAt } from './data'
 import type {
   DiscordMessageClassification,
   DiscordMessageCounts,
@@ -347,7 +348,20 @@ export const MemberListPage: FC<{
                             <div>{warthunderListDisplay(account)}</div>
                           ))}
                     </td>
-                    <td>{formatTimestamp(member.joined_at)}</td>
+                    <td>
+                      {formatTimestamp(resolveMemberJoinedAt(member))}
+                      {member.unresolved_join_date ? (
+                        <>
+                          {' '}
+                          <span
+                            class="badge text-bg-warning"
+                            title={`Unresolved join date: ${member.unresolved_join_event_count} unlinked Discord leave/ban event(s)`}
+                          >
+                            unresolved join date
+                          </span>
+                        </>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -390,7 +404,26 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
               <dt class="col-sm-3">Current nickname</dt>
               <dd class="col-sm-9">{props.state.data.nickname}</dd>
               <dt class="col-sm-3">Joined at</dt>
-              <dd class="col-sm-9">{formatTimestamp(props.state.data.joined_at)}</dd>
+              <dd class="col-sm-9">
+                {formatTimestamp(resolveMemberJoinedAt(props.state.data))}
+                {props.state.data.unresolved_join_date ? (
+                  <>
+                    {' '}
+                    <span
+                      class="badge text-bg-warning"
+                      title={`Unresolved join date: ${props.state.data.unresolved_join_event_count} unlinked Discord leave/ban event(s)`}
+                    >
+                      unresolved join date
+                    </span>
+                    <div class="small text-muted mt-1">
+                      {props.state.data.unresolved_join_event_count} Discord leave/ban event
+                      {props.state.data.unresolved_join_event_count === 1 ? '' : 's'} without a
+                      linked membership event may mean the member left, so the join date is
+                      unresolved.
+                    </div>
+                  </>
+                ) : null}
+              </dd>
             </dl>
           </div>
         </div>
@@ -409,7 +442,7 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                       <th scope="col">Username</th>
                       <th scope="col">Global name</th>
                       <th scope="col">Server name</th>
-                      <th scope="col">Joined at</th>
+                      <th scope="col">Last join</th>
                       <th scope="col">Current</th>
                     </tr>
                   </thead>

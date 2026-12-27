@@ -164,7 +164,33 @@ Applied result: 180 members renumbered (`177` changed, `3` unchanged), WOJTEK885
 
 ---
 
-## 7. `plac_apelowy` kick extraction
+## 7. Member join-date display and unresolved join date
+
+The member list and member detail identity section use the same **member identity join date** rule:
+
+```text
+if member has any member_lifecycle_events kick (plac_apelowy):
+  Joined at = members.joined_at (last join)
+else:
+  Joined at = earliest linked Discord join event (first join)
+fallback: members.joined_at when no join event exists (e.g. WOJTEK885)
+```
+
+`members.joined_at` is populated from Discord guild-member `joined_at` (latest server join/rejoin) during roster import. The Discord accounts table on member detail shows this directly as **Last join**.
+
+### Unresolved join date flag
+
+A member gets the **unresolved join date** badge when they have a real Discord `leave`/`ban` event with no linked membership/kick event:
+
+- `discord_group_events.event_type IN ('leave', 'ban')`
+- no matching `member_kick_discord_links` row for that event
+- exclude `source_format IN ('security_breach_repair', 'plac_apelowy_kick_repair')`
+
+Interpretation: an unlinked Discord leave/ban may mean the member left the server (or may be something else), so the member identity join date is not fully resolved. The badge appears next to **Joined at** on `/members` and in the identity section of `/members/:id`; it is not a generic Discord-event flag.
+
+Current snapshot: **16** members display last join because of a `plac_apelowy` kick; **164** display first join; **27** members show the unresolved join date flag.
+
+## 8. `plac_apelowy` kick extraction
 
 Channel: `🥇〛plac_apelowy` (`706100154532364318`).
 
@@ -203,7 +229,7 @@ Current snapshot: **393 messages**, **470 kicks** (431 inactivity, 39 disciplina
 
 ---
 
-## 8. Kick ↔ Discord leave resolution
+## 9. Kick ↔ Discord leave resolution
 
 Command: `bun run link-kick-discord-events --apply`.
 
@@ -274,7 +300,7 @@ Method breakdown: `pre_kick_window: 7`, `before_next_kick_message: 315`, `left_a
 
 ---
 
-## 9. War Thunder open-squadron filtering
+## 10. War Thunder open-squadron filtering
 
 - Harvest metadata marks squadrons with `open: true | false` (`7BOWs` is open).
 - During `import-warthunder-accounts`, an account from an open squadron is kept only if:
@@ -287,7 +313,7 @@ Method breakdown: `pre_kick_window: 7`, `before_next_kick_message: 315`, `left_a
 
 ---
 
-## 10. Command reference
+## 11. Command reference
 
 | Command | Location | Purpose |
 |---|---|---|

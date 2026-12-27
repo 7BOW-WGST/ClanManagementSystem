@@ -164,6 +164,20 @@ export function writeMemberDb(path: string): void {
         message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
       [
+        '7000',
+        '1001',
+        'join',
+        '2023-06-01T00:00:00.000Z',
+        'AlphaD',
+        'carl_bot_embed',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
+      [
         '7001',
         '1001',
         'join',
@@ -198,6 +212,20 @@ export function writeMemberDb(path: string): void {
         '2023-12-01T00:00:00.000Z',
         'bravo_d',
         'discord_system',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
+      [
+        '7004',
+        '1002',
+        'leave',
+        '2024-03-01T00:00:00.000Z',
+        'bravo_d',
+        'carl_bot_embed',
         '2026-01-01T00:00:00.000Z',
       ],
     )

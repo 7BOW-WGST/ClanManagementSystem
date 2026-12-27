@@ -11,6 +11,7 @@ import {
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
   loadWarthunderSnapshot,
+  resolveMemberJoinedAt,
   type DataPaths,
   type SourceResult,
 } from './data'
@@ -62,6 +63,15 @@ describe('loading member database data', () => {
     const members = expectOk(listMembers(paths))
     expect(members.map((member) => member.nickname)).toEqual(['Alpha', 'Bravo'])
     expect(members[0]?.discord_accounts[0]?.username).toBe('alpha_d')
+    expect(members[0]?.first_join_at).toBe('2023-06-01T00:00:00.000Z')
+    expect(members[0]?.has_plac_apelowy_kick).toBe(true)
+    expect(resolveMemberJoinedAt(members[0]!)).toBe('2024-01-01T00:00:00.000Z')
+    expect(members[0]?.unresolved_join_date).toBe(false)
+    expect(members[1]?.first_join_at).toBe('2023-12-01T00:00:00.000Z')
+    expect(members[1]?.has_plac_apelowy_kick).toBe(false)
+    expect(resolveMemberJoinedAt(members[1]!)).toBe('2023-12-01T00:00:00.000Z')
+    expect(members[1]?.unresolved_join_date).toBe(true)
+    expect(members[1]?.unresolved_join_event_count).toBe(1)
     expect(members[0]?.warthunder_accounts[0]?.wt_id).toBe('9001')
     expect(members[1]?.discord_accounts[0]?.server_name).toBe('Bravo Server')
     expect(members[1]?.warthunder_accounts).toEqual([])
@@ -100,6 +110,7 @@ describe('loading member database data', () => {
       'synthetic:plac-kick:7102:1001',
       '7002',
       '7001',
+      '7000',
     ])
     expect(detail.discord_events[0]?.event_type).toBe('leave')
     expect(detail.discord_events[0]?.source_format).toBe('plac_apelowy_kick_repair')
@@ -111,6 +122,18 @@ describe('loading member database data', () => {
     expect(detail.clan_kick_events[1]?.resolution).toBe('linked')
     expect(detail.clan_kick_events[1]?.discord_event_type).toBe('leave')
     expect(detail.clan_kick_events[1]?.time_delta_seconds).toBe(1900800)
+    expect(detail.first_join_at).toBe('2023-06-01T00:00:00.000Z')
+    expect(detail.has_plac_apelowy_kick).toBe(true)
+    expect(resolveMemberJoinedAt(detail)).toBe('2024-01-01T00:00:00.000Z')
+    expect(detail.unresolved_join_date).toBe(false)
+
+    const bravo = expectOk(getMemberDetail(paths, 2))
+    expect(bravo).not.toBeNull()
+    if (bravo !== null) {
+      expect(bravo.unresolved_join_date).toBe(true)
+      expect(bravo.unresolved_join_event_count).toBe(1)
+      expect(resolveMemberJoinedAt(bravo)).toBe('2023-12-01T00:00:00.000Z')
+    }
     expect(detail.warthunder_accounts).toHaveLength(1)
     expect(detail.warthunder_accounts[0]?.ownership_type).toBe('main')
     expect(detail.nickname_events.map((event) => event.nickname_event_id)).toEqual([2, 1])

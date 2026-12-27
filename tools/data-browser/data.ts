@@ -88,6 +88,10 @@ export interface MemberListItem {
   member_id: number
   nickname: string
   joined_at: string | null
+  first_join_at: string | null
+  has_plac_apelowy_kick: boolean
+  unresolved_join_event_count: number
+  unresolved_join_date: boolean
   discord_accounts: MemberDiscordAccount[]
   warthunder_accounts: MemberWarthunderAccount[]
 }
@@ -246,6 +250,113 @@ interface DiscordAccountRow {
   server_name: string | null
   joined_at: string | null
   is_current: number
+}
+
+interface MemberJoinInfo {
+  firstJoinAt: string | null
+  hasPlacApelowyKick: boolean
+  unresolvedJoinEventCount: number
+}
+
+const SYNTHETIC_DISCORD_EVENT_SOURCES = {
+  securityBreach: 'security_breach_repair',
+  placKick: 'plac_apelowy_kick_repair',
+}
+
+export function resolveMemberJoinedAt(
+  member: Pick<MemberListItem, 'joined_at' | 'first_join_at' | 'has_plac_apelowy_kick'>,
+): string | null {
+  if (member.has_plac_apelowy_kick) {
+    return member.joined_at
+  }
+  return member.first_join_at ?? member.joined_at
+}
+
+function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
+  const infoByMember = new Map<number, MemberJoinInfo>()
+  const ensure = (memberId: number): MemberJoinInfo => {
+    const existing = infoByMember.get(memberId)
+    if (existing !== undefined) {
+      return existing
+    }
+    const created: MemberJoinInfo = {
+      firstJoinAt: null,
+      hasPlacApelowyKick: false,
+      unresolvedJoinEventCount: 0,
+    }
+    infoByMember.set(memberId, created)
+    return created
+  }
+
+  const firstJoins = db
+    .query<{ member_id: number; first_join_at: string }, []>(
+      `SELECT a.member_id, MIN(e.event_at) AS first_join_at
+       FROM discord_accounts a
+       JOIN discord_group_events e ON e.discord_id = a.discord_id AND e.event_type = 'join'
+       WHERE a.member_id IS NOT NULL
+       GROUP BY a.member_id`,
+    )
+    .all()
+  for (const row of firstJoins) {
+    ensure(row.member_id).firstJoinAt = row.first_join_at
+  }
+
+  const kicks = db
+    .query<{ member_id: number }, []>(
+      `SELECT DISTINCT a.member_id
+       FROM discord_accounts a
+       JOIN member_lifecycle_events k ON k.discord_id = a.discord_id AND k.event_type = 'kick'
+       WHERE a.member_id IS NOT NULL`,
+    )
+    .all()
+  for (const row of kicks) {
+    ensure(row.member_id).hasPlacApelowyKick = true
+  }
+
+  const unresolved = db
+    .query<{ member_id: number; event_count: number }, [string, string]>(
+      `SELECT a.member_id, COUNT(*) AS event_count
+       FROM discord_accounts a
+       JOIN discord_group_events e ON e.discord_id = a.discord_id
+       LEFT JOIN member_kick_discord_links l ON l.discord_event_message_id = e.message_id
+       WHERE a.member_id IS NOT NULL
+         AND e.event_type IN ('leave', 'ban')
+         AND l.kick_event_key IS NULL
+         AND e.source_format NOT IN (?, ?)
+       GROUP BY a.member_id`,
+    )
+    .all(
+      SYNTHETIC_DISCORD_EVENT_SOURCES.securityBreach,
+      SYNTHETIC_DISCORD_EVENT_SOURCES.placKick,
+    )
+  for (const row of unresolved) {
+    ensure(row.member_id).unresolvedJoinEventCount = row.event_count
+  }
+
+  return infoByMember
+}
+
+function withJoinInfo<T extends { member_id: number; joined_at: string | null }>(
+  member: T,
+  infoByMember: ReadonlyMap<number, MemberJoinInfo>,
+): T & {
+  first_join_at: string | null
+  has_plac_apelowy_kick: boolean
+  unresolved_join_event_count: number
+  unresolved_join_date: boolean
+} {
+  const info = infoByMember.get(member.member_id) ?? {
+    firstJoinAt: null,
+    hasPlacApelowyKick: false,
+    unresolvedJoinEventCount: 0,
+  }
+  return {
+    ...member,
+    first_join_at: info.firstJoinAt,
+    has_plac_apelowy_kick: info.hasPlacApelowyKick,
+    unresolved_join_event_count: info.unresolvedJoinEventCount,
+    unresolved_join_date: info.unresolvedJoinEventCount > 0,
+  }
 }
 
 interface WarthunderAccountRow extends MemberWarthunderAccount {
@@ -578,8 +689,9 @@ function readMembers(db: Database): MemberListItem[] {
     warthunderByMember.set(row.member_id, accounts)
   }
 
+  const joinInfo = loadMemberJoinInfo(db)
   return members.map((member) => ({
-    ...member,
+    ...withJoinInfo(member, joinInfo),
     discord_accounts: discordByMember.get(member.member_id) ?? [],
     warthunder_accounts: warthunderByMember.get(member.member_id) ?? [],
   }))
@@ -712,8 +824,9 @@ export function getMemberDetail(
       )
       .all(memberId)
 
+    const joinInfo = loadMemberJoinInfo(db)
     return {
-      ...member,
+      ...withJoinInfo(member, joinInfo),
       discord_accounts: discordAccounts.map(toDiscordAccount),
       warthunder_accounts: warthunderAccounts.map(toWarthunderAccount),
       nickname_events: nicknameEvents,
