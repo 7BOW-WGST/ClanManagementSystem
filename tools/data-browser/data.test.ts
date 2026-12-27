@@ -53,6 +53,8 @@ describe('loading member database data', () => {
     expect(expectOk(loadMemberCounts(paths))).toEqual({
       members: 2,
       discord_accounts: 2,
+      discord_accounts_current: 2,
+      discord_accounts_unlinked: 0,
       warthunder_accounts: 2,
       nickname_events: 2,
     })
@@ -93,6 +95,9 @@ describe('loading member database data', () => {
 
     expect(detail.nickname).toBe('Alpha')
     expect(detail.discord_accounts).toHaveLength(1)
+    expect(detail.discord_accounts[0]?.is_current).toBe(true)
+    expect(detail.discord_events.map((event) => event.message_id)).toEqual(['7002', '7001'])
+    expect(detail.discord_events[0]?.event_type).toBe('leave')
     expect(detail.warthunder_accounts).toHaveLength(1)
     expect(detail.warthunder_accounts[0]?.ownership_type).toBe('main')
     expect(detail.nickname_events.map((event) => event.nickname_event_id)).toEqual([2, 1])

@@ -21,7 +21,7 @@ Open `http://127.0.0.1:3001`. The server binds to localhost by default; override
 
 The browser reads these files directly on each request and never creates or modifies them:
 
-- `tools/member-core/output/members.sqlite` — consolidated members, Discord accounts, War Thunder accounts, and nickname events.
+- `tools/member-core/output/members.sqlite` — consolidated members, persistent Discord accounts, Discord membership events, War Thunder accounts, and nickname events.
 - `tools/discord-parser/output/discord-members.json` — latest Discord roster snapshot.
 - `tools/discord-parser/cache/discord.sqlite` — cached raw Discord event-channel messages and classifications for review.
 - `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW, the open 7BOWs squadron, and the 7BOWr reserve squadron.
@@ -54,7 +54,7 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | --- | --- |
 | `/` | Status, counts, harvest timestamps, and links for all three data sources. |
 | `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. |
-| `/members/:id` | Member identity, linked Discord and War Thunder accounts, and nickname history. |
+| `/members/:id` | Member identity, linked Discord accounts with current/historical state, Discord membership history, linked War Thunder accounts, and nickname history. |
 | `/discord` | Discord harvest metadata and current roster snapshot. |
 | `/discord/messages` | Cached Discord events-channel messages with class/format/author filters, search, and pagination. |
 | `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |

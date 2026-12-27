@@ -11,6 +11,13 @@ export interface DiscordAccountRowInput {
   joinedAt: string | null
 }
 
+export interface SyncDiscordAccountsResult {
+  current: number
+  historical: number
+  linked: number
+  unlinked: number
+}
+
 export interface MemberState {
   idsByDiscord: Map<string, number>
   existingMemberIds: Set<number>
@@ -45,17 +52,41 @@ const CREATE_NICKNAME_EVENTS_INDEX = `
 const CREATE_DISCORD_ACCOUNTS = `
   CREATE TABLE IF NOT EXISTS discord_accounts (
     discord_id TEXT PRIMARY KEY,
-    member_id INTEGER NOT NULL REFERENCES members(member_id),
-    username TEXT NOT NULL,
+    member_id INTEGER REFERENCES members(member_id),
+    username TEXT,
     global_name TEXT,
     server_name TEXT,
-    joined_at TEXT
+    joined_at TEXT,
+    is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
   )
 `
 
 const CREATE_DISCORD_ACCOUNTS_INDEX = `
   CREATE INDEX IF NOT EXISTS idx_discord_accounts_member_id
   ON discord_accounts(member_id)
+`
+
+const CREATE_DISCORD_ACCOUNTS_CURRENT_INDEX = `
+  CREATE INDEX IF NOT EXISTS idx_discord_accounts_is_current
+  ON discord_accounts(is_current)
+`
+
+const CREATE_DISCORD_GROUP_EVENTS = `
+  CREATE TABLE IF NOT EXISTS discord_group_events (
+    message_id TEXT PRIMARY KEY,
+    discord_id TEXT NOT NULL REFERENCES discord_accounts(discord_id),
+    event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'ban')),
+    event_at TEXT NOT NULL,
+    username TEXT,
+    source_format TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'auto',
+    recorded_at TEXT NOT NULL
+  )
+`
+
+const CREATE_DISCORD_GROUP_EVENTS_INDEX = `
+  CREATE INDEX IF NOT EXISTS idx_discord_group_events_discord_id
+  ON discord_group_events(discord_id, event_at)
 `
 
 const CREATE_WARTHUNDER_ACCOUNTS = `
@@ -81,10 +112,17 @@ const INSERT_MEMBER = `
   INSERT INTO members (member_id, nickname, joined_at) VALUES (?, ?, ?)
 `
 
-const INSERT_DISCORD_ACCOUNT = `
+const UPSERT_DISCORD_ACCOUNT = `
   INSERT INTO discord_accounts (
-    discord_id, member_id, username, global_name, server_name, joined_at
-  ) VALUES (?, ?, ?, ?, ?, ?)
+    discord_id, member_id, username, global_name, server_name, joined_at, is_current
+  ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (discord_id) DO UPDATE SET
+    member_id = excluded.member_id,
+    username = excluded.username,
+    global_name = excluded.global_name,
+    server_name = excluded.server_name,
+    joined_at = excluded.joined_at,
+    is_current = excluded.is_current
 `
 
 export function toIsoTimestamp(value: string | null, label = 'timestamp'): string | null {
@@ -144,6 +182,36 @@ function migrateNicknameEventsSchema(db: Database): void {
   }
 }
 
+// Rebuild the current-roster-only Discord account table into a persistent account table.
+function migrateDiscordAccountsSchema(db: Database): void {
+  const columns = tableColumns(db, 'discord_accounts')
+  if (columns.has('is_current')) {
+    return
+  }
+
+  const migrate = db.transaction(() => {
+    db.exec(`
+      CREATE TABLE discord_accounts_new (
+        discord_id TEXT PRIMARY KEY,
+        member_id INTEGER REFERENCES members(member_id),
+        username TEXT,
+        global_name TEXT,
+        server_name TEXT,
+        joined_at TEXT,
+        is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+      );
+      INSERT INTO discord_accounts_new (
+        discord_id, member_id, username, global_name, server_name, joined_at, is_current
+      )
+      SELECT discord_id, member_id, username, global_name, server_name, joined_at, 1
+      FROM discord_accounts;
+      DROP TABLE discord_accounts;
+      ALTER TABLE discord_accounts_new RENAME TO discord_accounts;
+    `)
+  })
+  migrate()
+}
+
 // SQLite cannot alter a CHECK constraint, so rebuild the table to allow the utility ownership type.
 function migrateWarthunderAccountsSchema(db: Database): void {
   const table = db
@@ -193,7 +261,11 @@ export function openMemberDatabase(path: string): Database {
   migrateNicknameEventsSchema(db)
   db.exec(CREATE_NICKNAME_EVENTS_INDEX)
   db.exec(CREATE_DISCORD_ACCOUNTS)
+  migrateDiscordAccountsSchema(db)
   db.exec(CREATE_DISCORD_ACCOUNTS_INDEX)
+  db.exec(CREATE_DISCORD_ACCOUNTS_CURRENT_INDEX)
+  db.exec(CREATE_DISCORD_GROUP_EVENTS)
+  db.exec(CREATE_DISCORD_GROUP_EVENTS_INDEX)
   db.exec(CREATE_WARTHUNDER_ACCOUNTS)
   migrateWarthunderAccountsSchema(db)
   db.exec(CREATE_WARTHUNDER_ACCOUNTS_INDEX)
@@ -202,7 +274,7 @@ export function openMemberDatabase(path: string): Database {
 
 export function readMemberState(db: Database): MemberState {
   const accounts = db
-    .query<{ discord_id: string; member_id: number }, []>(
+    .query<{ discord_id: string; member_id: number | null }, []>(
       'SELECT discord_id, member_id FROM discord_accounts',
     )
     .all()
@@ -215,6 +287,9 @@ export function readMemberState(db: Database): MemberState {
   let maxMemberId = 0
 
   for (const row of accounts) {
+    if (row.member_id === null) {
+      continue
+    }
     if (!existingMemberIds.has(row.member_id)) {
       throw new Error(
         `Discord account ${row.discord_id} references missing member ${row.member_id}.`,
@@ -240,20 +315,48 @@ export function insertMember(
   db.run(INSERT_MEMBER, [memberId, nickname, joinedAt])
 }
 
-export function replaceDiscordAccounts(
+// Upsert the current roster and keep accounts that left the roster as historical rows.
+export function syncCurrentDiscordAccounts(
   db: Database,
   accounts: DiscordAccountRowInput[],
-): void {
-  db.run('DELETE FROM discord_accounts')
+): SyncDiscordAccountsResult {
+  db.run('UPDATE discord_accounts SET is_current = 0')
   for (const account of accounts) {
-    db.run(INSERT_DISCORD_ACCOUNT, [
+    db.run(UPSERT_DISCORD_ACCOUNT, [
       account.discordId,
       account.memberId,
       account.username,
       account.globalName,
       account.serverName,
       account.joinedAt,
+      1,
     ])
+  }
+
+  const row = db
+    .query<
+      {
+        current: number
+        historical: number
+        linked: number
+        unlinked: number
+      },
+      []
+    >(
+      `SELECT
+         SUM(CASE WHEN is_current = 1 THEN 1 ELSE 0 END) AS current,
+         SUM(CASE WHEN is_current = 0 THEN 1 ELSE 0 END) AS historical,
+         SUM(CASE WHEN member_id IS NOT NULL THEN 1 ELSE 0 END) AS linked,
+         SUM(CASE WHEN member_id IS NULL THEN 1 ELSE 0 END) AS unlinked
+       FROM discord_accounts`,
+    )
+    .get()
+
+  return {
+    current: row?.current ?? 0,
+    historical: row?.historical ?? 0,
+    linked: row?.linked ?? 0,
+    unlinked: row?.unlinked ?? 0,
   }
 }
 

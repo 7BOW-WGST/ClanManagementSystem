@@ -205,14 +205,15 @@ function loadNameMaps(db: Database): NameMaps {
     .query<
       {
         member_id: number
-        username: string
+        username: string | null
         global_name: string | null
         server_name: string | null
       },
       []
     >(
       `SELECT member_id, username, global_name, server_name
-       FROM discord_accounts`,
+       FROM discord_accounts
+       WHERE member_id IS NOT NULL AND is_current = 1`,
     )
     .all()
   for (const account of discordAccounts) {

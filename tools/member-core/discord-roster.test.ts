@@ -27,11 +27,12 @@ interface MemberRow {
 
 interface AccountRow {
   discord_id: string
-  member_id: number
-  username: string
+  member_id: number | null
+  username: string | null
   global_name: string | null
   server_name: string | null
   joined_at: string | null
+  is_current: number
 }
 
 function idMap(db: ReturnType<typeof openMemberDatabase>): Map<string, number> {
@@ -172,7 +173,7 @@ describe('importDiscordRoster', () => {
 
       const accounts = db
         .query<AccountRow, []>(
-          `SELECT discord_id, member_id, username, global_name, server_name, joined_at
+          `SELECT discord_id, member_id, username, global_name, server_name, joined_at, is_current
            FROM discord_accounts
            ORDER BY member_id`,
         )
@@ -185,6 +186,7 @@ describe('importDiscordRoster', () => {
           global_name: 'Global One',
           server_name: 'Server One',
           joined_at: '2020-05-06T22:30:00.000Z',
+          is_current: 1,
         },
         {
           discord_id: '2',
@@ -193,6 +195,7 @@ describe('importDiscordRoster', () => {
           global_name: 'Global Two',
           server_name: null,
           joined_at: '2020-01-01T00:00:00.000Z',
+          is_current: 1,
         },
         {
           discord_id: '3',
@@ -201,6 +204,7 @@ describe('importDiscordRoster', () => {
           global_name: null,
           server_name: null,
           joined_at: null,
+          is_current: 1,
         },
       ])
 
@@ -211,7 +215,7 @@ describe('importDiscordRoster', () => {
     }
   })
 
-  test('preserves historical members while keeping accounts current-only', () => {
+  test('preserves historical members and accounts as non-current rows', () => {
     const db = openMemberDatabase(':memory:')
     try {
       importDiscordRoster(db, [
@@ -239,6 +243,7 @@ describe('importDiscordRoster', () => {
         idMap(db),
       ).toEqual(
         new Map([
+          ['a', 1],
           ['b', 2],
           ['c', 3],
         ]),
@@ -250,7 +255,17 @@ describe('importDiscordRoster', () => {
         )
         .all()
       expect(members.map((row) => row.member_id)).toEqual([1, 2, 3])
-      expect(count(db, 'discord_accounts')).toBe(2)
+      expect(count(db, 'discord_accounts')).toBe(3)
+      const states = db
+        .query<{ discord_id: string; is_current: number }, []>(
+          'SELECT discord_id, is_current FROM discord_accounts ORDER BY discord_id',
+        )
+        .all()
+      expect(states).toEqual([
+        { discord_id: 'a', is_current: 0 },
+        { discord_id: 'b', is_current: 1 },
+        { discord_id: 'c', is_current: 1 },
+      ])
     } finally {
       db.close()
     }
@@ -299,7 +314,7 @@ describe('importDiscordRoster', () => {
     }
   })
 
-  test('replaces current accounts and leaves unrelated tables alone', () => {
+  test('keeps accounts missing from the roster as historical rows', () => {
     const db = openMemberDatabase(':memory:')
     try {
       db.exec('CREATE TABLE keep_me (id INTEGER PRIMARY KEY)')
@@ -312,7 +327,14 @@ describe('importDiscordRoster', () => {
       importDiscordRoster(db, [member({ discord_id: 'a', username: 'alpha' })])
 
       expect(count(db, 'members')).toBe(2)
-      expect(count(db, 'discord_accounts')).toBe(1)
+      expect(count(db, 'discord_accounts')).toBe(2)
+      expect(
+        db
+          .query<{ n: number }, []>(
+            'SELECT COUNT(*) AS n FROM discord_accounts WHERE is_current = 1',
+          )
+          .get()?.n,
+      ).toBe(1)
       expect(count(db, 'keep_me')).toBe(1)
     } finally {
       db.close()

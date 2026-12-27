@@ -26,16 +26,28 @@ export type SourceResult<T> =
 export interface MemberCounts {
   members: number
   discord_accounts: number
+  discord_accounts_current: number
+  discord_accounts_unlinked: number
   warthunder_accounts: number
   nickname_events: number
 }
 
 export interface MemberDiscordAccount {
   discord_id: string
-  username: string
+  username: string | null
   global_name: string | null
   server_name: string | null
   joined_at: string | null
+  is_current: boolean
+}
+
+export interface MemberDiscordEvent {
+  message_id: string
+  discord_id: string
+  event_type: string
+  event_at: string
+  username: string | null
+  source_format: string
 }
 
 export interface MemberWarthunderAccount {
@@ -66,6 +78,7 @@ export interface MemberListItem {
 
 export interface MemberDetail extends MemberListItem {
   nickname_events: NicknameEvent[]
+  discord_events: MemberDiscordEvent[]
 }
 
 export interface DiscordMeta {
@@ -200,8 +213,14 @@ interface MemberRow {
   joined_at: string | null
 }
 
-interface DiscordAccountRow extends MemberDiscordAccount {
-  member_id: number
+interface DiscordAccountRow {
+  discord_id: string
+  member_id: number | null
+  username: string | null
+  global_name: string | null
+  server_name: string | null
+  joined_at: string | null
+  is_current: number
 }
 
 interface WarthunderAccountRow extends MemberWarthunderAccount {
@@ -444,6 +463,7 @@ function toDiscordAccount(row: DiscordAccountRow): MemberDiscordAccount {
     global_name: row.global_name,
     server_name: row.server_name,
     joined_at: row.joined_at,
+    is_current: row.is_current === 1,
   }
 }
 
@@ -465,7 +485,10 @@ function memberSearchText(member: MemberListItem): string {
   }
 
   for (const account of member.discord_accounts) {
-    parts.push(account.discord_id, account.username)
+    parts.push(account.discord_id)
+    if (account.username !== null) {
+      parts.push(account.username)
+    }
     if (account.global_name !== null) {
       parts.push(account.global_name)
     }
@@ -497,12 +520,16 @@ function readMembers(db: Database): MemberListItem[] {
   const discordByMember = new Map<number, MemberDiscordAccount[]>()
   const discordAccounts = db
     .query<DiscordAccountRow, []>(
-      `SELECT discord_id, member_id, username, global_name, server_name, joined_at
+      `SELECT discord_id, member_id, username, global_name, server_name, joined_at, is_current
        FROM discord_accounts
+       WHERE member_id IS NOT NULL
        ORDER BY username ASC, discord_id ASC`,
     )
     .all()
   for (const row of discordAccounts) {
+    if (row.member_id === null) {
+      continue
+    }
     const accounts = discordByMember.get(row.member_id) ?? []
     accounts.push(toDiscordAccount(row))
     discordByMember.set(row.member_id, accounts)
@@ -547,10 +574,28 @@ export function loadMemberCounts(paths: DataPaths): SourceResult<MemberCounts> {
       const row = db.query<{ count: number }, []>(`SELECT COUNT(*) AS count FROM ${table}`).get()
       return row?.count ?? 0
     }
+    const discord = db
+      .query<
+        {
+          total: number
+          current: number
+          unlinked: number
+        },
+        []
+      >(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN is_current = 1 THEN 1 ELSE 0 END) AS current,
+           SUM(CASE WHEN member_id IS NULL THEN 1 ELSE 0 END) AS unlinked
+         FROM discord_accounts`,
+      )
+      .get()
 
     return {
       members: count('members'),
-      discord_accounts: count('discord_accounts'),
+      discord_accounts: discord?.total ?? 0,
+      discord_accounts_current: discord?.current ?? 0,
+      discord_accounts_unlinked: discord?.unlinked ?? 0,
       warthunder_accounts: count('warthunder_accounts'),
       nickname_events: count('nickname_events'),
     }
@@ -585,10 +630,29 @@ export function getMemberDetail(
 
     const discordAccounts = db
       .query<DiscordAccountRow, [number]>(
-        `SELECT discord_id, member_id, username, global_name, server_name, joined_at
+        `SELECT discord_id, member_id, username, global_name, server_name, joined_at, is_current
          FROM discord_accounts
          WHERE member_id = ?
          ORDER BY username ASC, discord_id ASC`,
+      )
+      .all(memberId)
+    const discordEvents = db
+      .query<
+        {
+          message_id: string
+          discord_id: string
+          event_type: string
+          event_at: string
+          username: string | null
+          source_format: string
+        },
+        [number]
+      >(
+        `SELECT e.message_id, e.discord_id, e.event_type, e.event_at, e.username, e.source_format
+         FROM discord_group_events e
+         JOIN discord_accounts a ON a.discord_id = e.discord_id
+         WHERE a.member_id = ?
+         ORDER BY e.event_at DESC, e.message_id DESC`,
       )
       .all(memberId)
     const warthunderAccounts = db
@@ -613,6 +677,7 @@ export function getMemberDetail(
       discord_accounts: discordAccounts.map(toDiscordAccount),
       warthunder_accounts: warthunderAccounts.map(toWarthunderAccount),
       nickname_events: nicknameEvents,
+      discord_events: discordEvents,
     }
   })
 }

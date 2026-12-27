@@ -70,8 +70,10 @@ export function formatTimestamp(value: string | null): string {
 }
 
 function discordDisplay(account: MemberDiscordAccount): string {
-  const primary = account.server_name ?? account.global_name ?? account.username
-  return primary === account.username ? primary : `${primary} (@${account.username})`
+  const username = account.username ?? account.discord_id
+  const primary = account.server_name ?? account.global_name ?? username
+  const label = primary === username ? primary : `${primary} (@${username})`
+  return account.is_current ? label : `${label} (historical)`
 }
 
 function warthunderListDisplay(account: MemberWarthunderAccount): string {
@@ -136,7 +138,11 @@ export const OverviewPage: FC<{
                   <strong>{props.members.data.members}</strong> members
                 </p>
                 <p class="mb-1">
-                  <strong>{props.members.data.discord_accounts}</strong> Discord accounts
+                  <strong>{props.members.data.discord_accounts}</strong> Discord accounts{' '}
+                  <span class="small text-muted">
+                    ({props.members.data.discord_accounts_current} current,{' '}
+                    {props.members.data.discord_accounts_unlinked} unlinked)
+                  </span>
                 </p>
                 <p class="mb-1">
                   <strong>{props.members.data.warthunder_accounts}</strong> War Thunder accounts
@@ -404,6 +410,7 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                       <th scope="col">Global name</th>
                       <th scope="col">Server name</th>
                       <th scope="col">Joined at</th>
+                      <th scope="col">Current</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -412,10 +419,67 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                         <td>
                           <code>{account.discord_id}</code>
                         </td>
-                        <td>{account.username}</td>
+                        <td>{account.username ?? '—'}</td>
                         <td>{account.global_name ?? '—'}</td>
                         <td>{account.server_name ?? '—'}</td>
                         <td>{formatTimestamp(account.joined_at)}</td>
+                        <td>
+                          {account.is_current ? (
+                            <span class="badge text-bg-success">current</span>
+                          ) : (
+                            <span class="badge text-bg-secondary">historical</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="card-body">
+            <h2 class="h5">Discord membership history</h2>
+            {props.state.data.discord_events.length === 0 ? (
+              <p class="text-muted mb-0">No Discord join/leave events are recorded for this member.</p>
+            ) : (
+              <div class="table-responsive">
+                <table class={tableClass}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Event at</th>
+                      <th scope="col">Event</th>
+                      <th scope="col">Discord ID</th>
+                      <th scope="col">Event name</th>
+                      <th scope="col">Source format</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.state.data.discord_events.map((event) => (
+                      <tr>
+                        <td>{formatTimestamp(event.event_at)}</td>
+                        <td>
+                          <span
+                            class={`badge ${
+                              event.event_type === 'join'
+                                ? 'text-bg-success'
+                                : event.event_type === 'ban'
+                                  ? 'text-bg-dark'
+                                  : 'text-bg-danger'
+                            }`}
+                          >
+                            {event.event_type}
+                          </span>
+                        </td>
+                        <td>
+                          <code>{event.discord_id}</code>
+                        </td>
+                        <td>{event.username ?? '—'}</td>
+                        <td>
+                          <code>{event.source_format}</code>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

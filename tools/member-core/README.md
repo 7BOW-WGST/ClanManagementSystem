@@ -10,6 +10,7 @@ The platform harvesters live in `../discord-parser/` and `../warthunder-parser/`
 cd tools\member-core
 bun install
 bun run import-discord-roster
+bun run import-discord-events
 bun run import-warthunder-accounts
 bun run prefill-nicknames
 bun run import-nicknames --dry-run
@@ -17,11 +18,12 @@ bun run import-nicknames
 ```
 
 - `import-discord-roster` — imports the Discord roster JSON into `output/members.sqlite`.
+- `import-discord-events` — imports Discord join/leave/ban events and links them to persistent Discord accounts.
 - `import-warthunder-accounts` — imports the War Thunder account JSON.
 - `prefill-nicknames` — writes `input/nicknames.csv` from the current roster placeholders.
 - `import-nicknames` — imports manual nickname events from `input/nicknames.csv`.
 
-The roster importers accept `--input` to override their default JSON paths.
+The roster and event importers accept `--input` to override their default JSON paths. `import-discord-events` also supports `--dry-run`.
 
 ## Tables
 
@@ -34,11 +36,23 @@ CREATE TABLE members (
 
 CREATE TABLE discord_accounts (
   discord_id TEXT PRIMARY KEY,
-  member_id INTEGER NOT NULL REFERENCES members(member_id),
-  username TEXT NOT NULL,
+  member_id INTEGER REFERENCES members(member_id),
+  username TEXT,
   global_name TEXT,
   server_name TEXT,
-  joined_at TEXT
+  joined_at TEXT,
+  is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+);
+
+CREATE TABLE discord_group_events (
+  message_id TEXT PRIMARY KEY,
+  discord_id TEXT NOT NULL REFERENCES discord_accounts(discord_id),
+  event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'ban')),
+  event_at TEXT NOT NULL,
+  username TEXT,
+  source_format TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'auto',
+  recorded_at TEXT NOT NULL
 );
 
 CREATE TABLE nickname_events (
@@ -67,11 +81,30 @@ CREATE TABLE warthunder_accounts (
 - `members.nickname` is a convenience current value. Until a manual event exists, the Discord importer fills it with `server_name ?? global_name ?? username`.
 - `nickname_events` is the authoritative manual nickname history. The Discord placeholder never creates an event.
 - The current nickname is the latest manual event by `event_at DESC`, then `recorded_at DESC`, then `nickname_event_id DESC`.
-- `members` and `nickname_events` persist across imports. Historically seen members stay in `members`; `discord_accounts` is replaced with the current roster only.
-- `discord_accounts.member_id` links current platform accounts to general members.
+- `members` and `nickname_events` persist across imports. Historically seen members stay in `members`.
+- `discord_accounts` is persistent: roster import upserts current accounts with `is_current = 1` and marks missing accounts `is_current = 0` instead of deleting them. Historical `member_id` links survive.
+- `discord_accounts.member_id` is nullable: event import creates unlinked historical accounts (`member_id NULL`, `is_current = 0`) for Discord IDs seen in the events channel.
+- `discord_group_events` stores join/leave/ban events keyed by Discord `message_id`, linked to `discord_accounts.discord_id`.
+- Roster matching, nickname CSV lookup, and War Thunder name matching consult `is_current = 1` accounts; member detail history includes all linked accounts.
 - `warthunder_accounts` is the current War Thunder projection. `member_id` may be null until an account is matched or manually linked. New accounts default to `ownership_type = 'main'`; re-imports preserve manual `member_id` and `ownership_type` changes.
 - `ownership_type` is `main`, `alt`, `borrowed`, or `utility`. `utility` follows the same ownership rules as `alt` and is used by officers to maintain secondary squadrons.
 - All timestamps are full ISO 8601 UTC text.
+
+## Discord Membership Events
+
+```cmd
+bun run import-discord-events --dry-run
+bun run import-discord-events
+```
+
+Default input: `../discord-parser/output/discord-events.json`.
+
+- Imports normalized `join`, `leave`, and `ban` events, deduplicated by `message_id`.
+- Existing `discord_accounts` rows are reused; missing `discord_id` values are created as unlinked historical accounts (`member_id NULL`, `is_current = 0`).
+- Events for linked accounts resolve to their `member_id` through `discord_accounts`; event rows themselves store `discord_id`.
+- Re-imports are idempotent: unchanged events are skipped, changed fields update in place.
+- Roster import can run before or after event import; a later roster match links the existing account rather than creating a duplicate.
+- On the current dataset this creates 1,520 unlinked accounts for 3,180 events and links 304 events to the 179 current member accounts, for 1,700 Discord accounts and 3,484 events total.
 
 ## Nickname CSV
 

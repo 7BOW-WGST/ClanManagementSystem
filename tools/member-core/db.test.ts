@@ -168,6 +168,40 @@ describe('openMemberDatabase migration', () => {
           'recorded_at',
           'created_by',
         ])
+        expect(
+          db
+            .query<{ name: string }, []>('PRAGMA table_info(discord_accounts)')
+            .all()
+            .map((column) => column.name),
+        ).toEqual([
+          'discord_id',
+          'member_id',
+          'username',
+          'global_name',
+          'server_name',
+          'joined_at',
+          'is_current',
+        ])
+        expect(
+          db
+            .query<
+              {
+                discord_id: string
+                member_id: number | null
+                username: string | null
+                is_current: number
+              },
+              []
+            >('SELECT discord_id, member_id, username, is_current FROM discord_accounts')
+            .all(),
+        ).toEqual([{ discord_id: 'a', member_id: 7, username: 'alpha', is_current: 1 }])
+        expect(
+          db
+            .query<{ name: string }, []>(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'discord_group_events'",
+            )
+            .get()?.name,
+        ).toBe('discord_group_events')
 
         refreshCurrentNicknames(db, new Map([[7, 'Old Placeholder']]))
         expect(members(db)).toEqual([

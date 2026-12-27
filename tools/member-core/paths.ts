@@ -7,6 +7,10 @@ export const defaultWarthunderAccountsPath = resolve(
   '../warthunder-parser/output/warthunder-accounts.json',
 )
 export const defaultMemberDbPath = resolve(toolDir, './output/members.sqlite')
+export const defaultDiscordEventsPath = resolve(
+  toolDir,
+  '../discord-parser/output/discord-events.json',
+)
 export const defaultNicknameCsvPath = resolve(toolDir, './input/nicknames.csv')
 export const defaultWarthunderLinksPath = resolve(toolDir, './input/warthunder-links.csv')
 export const defaultWarthunderOpenAllowlistPath = resolve(

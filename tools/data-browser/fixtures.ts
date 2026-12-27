@@ -38,11 +38,22 @@ export function writeMemberDb(path: string): void {
       );
       CREATE TABLE discord_accounts (
         discord_id TEXT PRIMARY KEY,
-        member_id INTEGER NOT NULL REFERENCES members(member_id),
-        username TEXT NOT NULL,
+        member_id INTEGER REFERENCES members(member_id),
+        username TEXT,
         global_name TEXT,
         server_name TEXT,
-        joined_at TEXT
+        joined_at TEXT,
+        is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+      );
+      CREATE TABLE discord_group_events (
+        message_id TEXT PRIMARY KEY,
+        discord_id TEXT NOT NULL REFERENCES discord_accounts(discord_id),
+        event_type TEXT NOT NULL CHECK (event_type IN ('join', 'leave', 'ban')),
+        event_at TEXT NOT NULL,
+        username TEXT,
+        source_format TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'auto',
+        recorded_at TEXT NOT NULL
       );
       CREATE TABLE warthunder_accounts (
         wt_id TEXT PRIMARY KEY,
@@ -120,6 +131,49 @@ export function writeMemberDb(path: string): void {
         nickname_event_id, member_id, nickname, event_at, source, recorded_at, created_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [2, 1, 'Alpha', '2024-06-01T00:00:00.000Z', 'manual', '2024-06-02T00:00:00.000Z', 'owner'],
+    )
+
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
+      [
+        '7001',
+        '1001',
+        'join',
+        '2024-01-01T00:00:00.000Z',
+        'AlphaD',
+        'carl_bot_embed',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
+      [
+        '7002',
+        '1001',
+        'leave',
+        '2024-02-01T00:00:00.000Z',
+        'AlphaD',
+        'carl_bot_embed',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO discord_group_events (
+        message_id, discord_id, event_type, event_at, username, source_format, source, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'auto', ?)`,
+      [
+        '7003',
+        '1002',
+        'join',
+        '2023-12-01T00:00:00.000Z',
+        'bravo_d',
+        'discord_system',
+        '2026-01-01T00:00:00.000Z',
+      ],
     )
   } finally {
     db.close()

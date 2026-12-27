@@ -4,7 +4,7 @@ import {
   openMemberDatabase,
   readMemberState,
   refreshCurrentNicknames,
-  replaceDiscordAccounts,
+  syncCurrentDiscordAccounts,
   toIsoTimestamp,
 } from './db'
 
@@ -165,7 +165,7 @@ export function importDiscordRoster(db: Database, members: RosterMember[]): Expo
       }
     }
 
-    replaceDiscordAccounts(
+    syncCurrentDiscordAccounts(
       db,
       rows.map((row) => ({
         discordId: row.member.discord_id,

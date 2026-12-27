@@ -127,7 +127,8 @@ function loadMemberLookup(db: Database): Map<string, MemberLookup> {
     .query<{ discord_id: string; member_id: number; joined_at: string | null }, []>(
       `SELECT a.discord_id, a.member_id, m.joined_at
        FROM discord_accounts a
-       JOIN members m ON m.member_id = a.member_id`,
+       JOIN members m ON m.member_id = a.member_id
+       WHERE a.member_id IS NOT NULL AND a.is_current = 1`,
     )
     .all()
 

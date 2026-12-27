@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "import-discord-roster": "bun run import-discord-roster.ts",
+    "import-discord-events": "bun run import-discord-events.ts",
     "import-warthunder-accounts": "bun run import-warthunder-accounts.ts",
     "prefill-warthunder-links": "bun run prefill-warthunder-links.ts",
     "import-warthunder-links": "bun run import-warthunder-links.ts",
