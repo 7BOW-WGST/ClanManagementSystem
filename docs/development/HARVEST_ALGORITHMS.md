@@ -1,0 +1,304 @@
+# Harvest Algorithms & Synthetic Events
+
+This document records the data-processing rules used by the local harvest tools in `tools/`. It is the reference for how derived events are created, matched, classified, and regenerated.
+
+Counts in this document are a snapshot from **2026-12-27** and will change as new Discord/War Thunder data is harvested.
+
+## 1. Conventions
+
+### Raw data is immutable
+
+Harvesters write raw snapshots/caches:
+
+- `tools/discord-parser/cache/discord.sqlite` — raw Discord channel messages, roster cache, sync state.
+- `tools/discord-parser/output/discord-members.json` — current qualifying roster.
+- `tools/discord-parser/output/discord-server-members.json` — all current guild members (for membership-presence checks).
+- `tools/discord-parser/output/discord-events.json` — normalized `nowe_osoby` join/leave/ban events.
+- `tools/discord-parser/output/discord-apel-events.json` — normalized `plac_apelowy` kick events.
+- `tools/warthunder-parser/output/warthunder-accounts.json` — raw War Thunder snapshot.
+
+Repairs and synthetic events are written **only** to `tools/member-core/output/members.sqlite`. Raw snapshots are never rewritten by repair commands.
+
+### Event fields
+
+- `event_at` — when an event happened according to the source. For synthetic events this is defined per algorithm below.
+- `recorded_at` — when the importer/repair wrote the row (run timestamp); changes when an event is updated.
+- `source` — `manual` or `auto`. All harvested/repaired rows use `auto`.
+- `source_format` — provenance of the event/source template (`carl_bot_embed`, `plac_apelowy_kick`, `security_breach_repair`, etc.).
+- Natural keys are deterministic so reruns update or skip rows instead of duplicating them.
+
+### Current `source_format` values
+
+| `source_format` | Where | Meaning |
+|---|---|---|
+| `discord_system` | `discord_group_events` | Discord default type-7 join notice |
+| `carl_bot_plain` | `discord_group_events` | Carl-bot plain text join/leave/ban |
+| `serverstats_embed` | `discord_group_events` | ServerStats embed join/leave |
+| `carl_bot_embed` | `discord_group_events` | Carl-bot embed join/leave/ban |
+| `security_breach_repair` | `discord_group_events` | Synthetic leave for 2021-04-23 breach |
+| `plac_apelowy_kick` | `member_lifecycle_events` | Kick parsed from `plac_apelowy` |
+| `plac_apelowy_kick_repair` | `discord_group_events` | Synthetic leave for unregistered kick leave |
+
+## 2. Synthetic event catalogue
+
+| Synthetic key | Table | Current count | Purpose |
+|---|---|---:|---|
+| `synthetic:security-breach:<incident_at>:<discord_id>` | `discord_group_events` | 172 | Missing leaves after the 2021-04-23 security breach |
+| `synthetic:plac-kick:<kick_message_id>:<discord_id>` | `discord_group_events` | 92 | Missing Discord leave for a `plac_apelowy` kick |
+
+### Synthetic row shape
+
+Both synthetic repair types insert a `discord_group_events` row with:
+
+- `event_type = 'leave'`
+- `discord_id` = affected account
+- `event_at` = incident/kick provenance timestamp (see sections below)
+- `username = NULL`
+- `source = 'auto'`
+- `recorded_at` = time the repair ran
+- `source_format` = repair label (`security_breach_repair` or `plac_apelowy_kick_repair`)
+
+Synthetic rows are removed and recreated by their repair command on `--apply`; they are never created by raw harvesters.
+
+---
+
+## 3. Discord membership harvesting (`nowe_osoby`)
+
+Channel: `🙋〛nowe_osoby` (`526132432655613974`).
+
+Messages are fetched newest-first in pages of 100, cached raw in `channel_messages`, and re-analyzed on each run. Parsed events are written to `output/discord-events.json`.
+
+### Format eras
+
+1. **Discord default join system messages** — `message_type = 7`, author is the joining user. Join-only; no leave/ban.
+2. **Carl-bot plain text** (2020-08-22 → 2021-10-18):
+   - `🟢 <@id> dołączył do serwera.` → `join`
+   - `🔴 <@id> wyszedł z serwera.` → `leave`
+   - `🚫 <@id> został zbanowany na serwerze.` → `ban`
+3. **ServerStats embeds** (2021-10-19 → 2021-10-26): join/leave embed descriptions with a mention and `ID użytkownika`.
+4. **Carl-bot embeds** (current): join/leave/ban content with embed title and `ID użytkownika`; transition ban embeds with empty content.
+
+### Rules
+
+- `discord_id` comes from the mention/author ID and is cross-checked against `ID użytkownika` in embeds.
+- **Deleted-user placeholder** `456226577798135808`:
+  - If the embed has a real `ID użytkownika`, the embed ID is used (mention fallback was the placeholder).
+  - If no real ID exists, the message is placed in `unresolved` with reason `deleted_user_placeholder`.
+- A message with no recoverable user ID is `unresolved` (`no_user_id`).
+- Non-event/chatter messages are classified `other`.
+- Events are deduplicated by `message_id`; a message cannot produce two events.
+- Human and bot/system formats are all retained; `author_is_bot` identifies the message author.
+
+Current snapshot: **3,799 messages**, **3,484 events** (2,022 joins, 1,290 leaves, 172 bans), 142 other messages, 173 unresolved entries.
+
+---
+
+## 4. Persistent Discord accounts
+
+`member-core` has three membership tables:
+
+- `discord_accounts` — persistent account identity, `member_id` nullable, `is_current` flag for the latest roster.
+- `discord_group_events` — Discord server membership events (join/leave/ban/synthetic repairs), keyed by `message_id`.
+- `member_lifecycle_events` — clan lifecycle events, currently `kick` from `plac_apelowy`.
+
+Rules:
+
+- Roster import (`import-discord-roster`) upserts current accounts with `is_current = 1`, marks missing accounts `is_current = 0`, and never deletes historical accounts.
+- `import-discord-events` imports `nowe_osoby` events; missing `discord_id` values are inserted as unlinked historical accounts (`member_id NULL`, `is_current = 0`).
+- `import-apel-events` imports kicks into `member_lifecycle_events`; missing `discord_id` values are also created as unlinked accounts.
+- No new `members` rows are invented for historical accounts; member history is derived by joining through `discord_accounts.member_id`.
+
+Current snapshot: **1,705 Discord accounts** (180 linked/current, 1,525 unlinked), **3,656 `discord_group_events`**, **470 `member_lifecycle_events` kicks**.
+
+---
+
+## 5. Security breach missing-leave repair (2021-04-23)
+
+### Incident
+
+On 2021-04-23 the logging bot was removed during a security breach; leave events after `03:40:10.750Z` were not recorded. The next available logs are default Discord joins later that morning.
+
+### Candidate rule
+
+For each `discord_id`:
+
+1. Find its last event at or before `incident_at = 2021-04-23T03:40:10.750Z`.
+2. It must be a `join`.
+3. Look at the first event after `incident_at`:
+   - If it is `leave`/`ban`, no synthetic row is needed.
+   - If it is a `join` or there are no later events, insert a synthetic `leave`.
+
+### Synthetic creation
+
+- Command: `bun run add-discord-missing-leaves --at 2021-04-23T03:40:10.750Z --apply`
+- `message_id`: `synthetic:security-breach:<incident_at>:<discord_id>`
+- `event_at`: `incident_at`
+- `source_format`: `security_breach_repair`
+- `username`: carried from the preceding `join` event when available
+- Idempotent by synthetic `message_id`; rerun inserts 0.
+
+Applied result: **172 synthetic leaves** (108 accounts that later rejoined + 64 with no later events). The one account already banned later was excluded.
+
+---
+
+## 6. Member ID renumbering
+
+Command:
+
+```cmd
+bun run renumber-members-by-join-date --creator-discord-id 394903131244462080 --apply
+```
+
+Rules:
+
+1. Pin **WOJTEK885** (`discord_id 394903131244462080`) to `member_id = 1`.
+2. Order all other members by their earliest `join` row in `discord_group_events`, then by earliest join `message_id`, then old `member_id`.
+3. Assign contiguous IDs starting at 2.
+4. Update `member_id` in `members`, `discord_accounts`, `nickname_events`, and `warthunder_accounts` in a transaction with deferred FK checks:
+   - phase 1: move old IDs to temporary offset `old + (maxOld + 1_000_000)`;
+   - phase 2: move temporary IDs to final new IDs.
+5. Rewrite only the `member_id` column of `input/warthunder-links.csv` using the same old → new map.
+6. Validate `PRAGMA foreign_key_check` clean.
+
+Applied result: 180 members renumbered (`177` changed, `3` unchanged), WOJTEK885 = 1, Cevix = 2, Gregory = 3.
+
+---
+
+## 7. `plac_apelowy` kick extraction
+
+Channel: `🥇〛plac_apelowy` (`706100154532364318`).
+
+Command: `bun run harvest-apel`.
+
+### Parsing
+
+- Split message content into lines and sentence clauses.
+- Recognize active kick forms:
+  - `zostaje wyrzucony` / `zostaje wyrzucona`
+  - `zostają wyrzuceni` / `zostają wyrzucone`
+  - typo `zostaja wyrzuceni`
+  - past forms `został/została/zostali wyrzuconi…` when present
+- A **black-list follow-up** (`<@id> zostaje dodatkowo dodany do czarnej listy … po wyrzuceniu`) is a **second kick** for that user, not part of the first one.
+- Mention IDs before the kick verb become event subjects; repeated mentions in one clause are deduplicated.
+- Repeated kicks across different messages remain separate events.
+- Ignore promotions, medals, transfers, suspensions, degradations, permits, and chatter.
+- A clause containing `wyrzuceniem`/warnings is not a kick unless an active kick pattern matches.
+
+### Categories
+
+Each kick gets `kick_category`:
+
+- `inactivity`: `brak aktywności`, `nieaktywność`, `brak zainteresowania`, `brak kontaktu`, failure to leave `elew`, missing seasonal points, absence from mandatory missions.
+- `disciplinary`: behavioral/disciplinary reasons such as toxicity, trolling, insults, aggression, teamkilling, „młyn”, leaking information, leaving to another clan, black-list follow-ups; also the fallback for other reasons.
+- Raw `reason` text is always preserved.
+
+### Unresolved
+
+- `no_user_id` — name-only kicks (e.g. `Sylwia888`, 4-name notice) or vague statements.
+- `deleted_user_placeholder` — mentions using `456226577798135808` without a recoverable real ID.
+
+Event key: `plac_apelowy:<message_id>:kick:<discord_id>`.
+
+Current snapshot: **393 messages**, **470 kicks** (431 inactivity, 39 disciplinary), 278 other, 10 unparsed messages, 31 unresolved entries.
+
+---
+
+## 8. Kick ↔ Discord leave resolution
+
+Command: `bun run link-kick-discord-events --apply`.
+
+Input: all `kick` rows in `member_lifecycle_events` plus the current all-members snapshot `output/discord-server-members.json`.
+
+### Resolution values
+
+- `linked` — real Discord `leave`/`ban` linked to the kick.
+- `synthetic_leave` — no real leave registered; synthetic leave created at the `plac_apelowy` kick timestamp.
+- `no_discord_leave` — no link and no synthetic leave; covers accounts still on server and accounts that left later after the next kick message.
+
+### Algorithm
+
+1. Group real Discord events by `discord_id`, excluding `security_breach_repair` and `plac_apelowy_kick_repair` rows.
+2. Determine the **next kick message** timestamp after each kick message. This handles mass-kick messages edited over time: a leave before the next kick message belongs to the current kick message.
+3. For each kick, with `T = kick.event_at`:
+   - **Pre-kick window:** find a `leave`/`ban` for the same user within `15 minutes` before `T` and not already used. If found → `linked`, `match_method = pre_kick_window`.
+   - Else look at the **first real membership event after T**:
+     - `leave`/`ban` before the next kick message → `linked`, `match_method = before_next_kick_message`.
+     - `leave`/`ban` at/after the next kick message → `no_discord_leave`, `match_method = left_after_next_kick_message`. The later leave stays as a normal unlinked Discord event.
+     - `join` → missing leave → `synthetic_leave`, `match_method = missing_leave_later_join`.
+   - If there is no later event:
+     - `discord_id` is in the current guild member snapshot → `no_discord_leave`, `match_method = still_on_server`.
+     - otherwise → `synthetic_leave`, `match_method = missing_leave_not_on_server`.
+4. Each real Discord leave/ban can be linked to at most one kick (`UNIQUE` on `discord_event_message_id`).
+
+### Synthetic kick-leave creation
+
+- `message_id`: `synthetic:plac-kick:<kick_message_id>:<discord_id>`
+- `event_type`: `leave`
+- `event_at`: `kick.event_at` (the `plac_apelowy` kick message timestamp)
+- `username`: `NULL`
+- `source_format`: `plac_apelowy_kick_repair`
+- `source`: `auto`
+- Link row: `resolution = synthetic_leave`, `time_delta_seconds = 0`, `match_method` = `missing_leave_later_join` or `missing_leave_not_on_server`
+
+### Link table
+
+```sql
+CREATE TABLE member_kick_discord_links (
+  kick_event_key TEXT PRIMARY KEY REFERENCES member_lifecycle_events(event_key),
+  resolution TEXT NOT NULL CHECK (resolution IN ('linked', 'synthetic_leave', 'no_discord_leave')),
+  discord_event_message_id TEXT UNIQUE REFERENCES discord_group_events(message_id),
+  time_delta_seconds INTEGER,
+  match_method TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'auto',
+  linked_at TEXT NOT NULL
+);
+```
+
+For `no_discord_leave`, `discord_event_message_id` and `time_delta_seconds` are `NULL`.
+
+### Rebuild behavior
+
+On `--apply`, inside one transaction:
+
+1. Delete previous auto-generated link rows.
+2. Delete previous `plac_apelowy_kick_repair` synthetic leaves.
+3. Insert needed synthetic leaves.
+4. Insert all resolution/link rows for all kicks.
+5. Run `PRAGMA foreign_key_check`.
+
+Dry run performs no writes.
+
+Current snapshot: **470 kicks**: **322 linked**, **92 synthetic_leave**, **56 no_discord_leave**.
+
+Method breakdown: `pre_kick_window: 7`, `before_next_kick_message: 315`, `left_after_next_kick_message: 47`, `missing_leave_later_join: 19`, `missing_leave_not_on_server: 73`, `still_on_server: 9`.
+
+---
+
+## 9. War Thunder open-squadron filtering
+
+- Harvest metadata marks squadrons with `open: true | false` (`7BOWs` is open).
+- During `import-warthunder-accounts`, an account from an open squadron is kept only if:
+  1. it already exists in `warthunder_accounts`,
+  2. it matches a member, or
+  3. its `wt_id` is allowlisted in `input/warthunder-links.csv` or `input/warthunder-open-allowlist.csv`.
+- Otherwise it is skipped and reported as `filtered`; filtered accounts are merged into `input/warthunder-open-allowlist.csv` with `allow=false`, preserving existing manual choices.
+- Setting `allow=true` admits the account on the next import; `--dry-run` never modifies the allowlist file or database.
+- Closed-squadron accounts keep the older behavior: unmatched accounts are inserted with `member_id NULL` for manual linking.
+
+---
+
+## 10. Command reference
+
+| Command | Location | Purpose |
+|---|---|---|
+| `bun run harvest-members` | `tools/discord-parser` | Roster + all-server-members snapshot |
+| `bun run harvest-events` | `tools/discord-parser` | `nowe_osoby` join/leave/ban events |
+| `bun run harvest-apel` | `tools/discord-parser` | `plac_apelowy` kick events |
+| `bun run import-discord-roster` | `tools/member-core` | Current roster → `members`/`discord_accounts` |
+| `bun run import-discord-events` | `tools/member-core` | `nowe_osoby` → `discord_group_events` |
+| `bun run import-apel-events` | `tools/member-core` | `plac_apelowy` → `member_lifecycle_events` |
+| `bun run add-discord-missing-leaves` | `tools/member-core` | Synthetic security-breach leaves |
+| `bun run link-kick-discord-events` | `tools/member-core` | Resolve kicks ↔ Discord leave/ban and synthetic leaves |
+| `bun run renumber-members-by-join-date` | `tools/member-core` | Renumber member IDs by first Discord join |
+| `bun run harvest` | `tools/warthunder-parser` | War Thunder roster snapshot |
+| `bun run import-warthunder-accounts` | `tools/member-core` | War Thunder accounts + open-squadron filtering |

@@ -4,6 +4,8 @@ A standalone Bun tool that fetches the current members of a Discord guild and wr
 
 This tool covers Discord only. Member identities, nickname history, and the member SQLite database live in `../member-core/`.
 
+Detailed processing rules and synthetic-event definitions are documented in [`docs/development/HARVEST_ALGORITHMS.md`](../../docs/development/HARVEST_ALGORITHMS.md).
+
 ## Requirements
 
 - Bun >= 1.4

@@ -4,6 +4,8 @@ A standalone Bun tool for the member SQLite seed database: general member identi
 
 The platform harvesters live in `../discord-parser/` and `../warthunder-parser/`. This tool consumes their JSON output.
 
+Detailed data-processing algorithms and synthetic-event rules are documented in [`docs/development/HARVEST_ALGORITHMS.md`](../../docs/development/HARVEST_ALGORITHMS.md).
+
 ## Commands
 
 ```cmd
