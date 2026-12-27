@@ -70,6 +70,8 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 - Timestamps are displayed in UTC without timezone conversion.
 - There are no mutations, import triggers, or background jobs. Refresh the page to see updated files.
 
+Unmatched identities, unparsed Discord events, filtered open-squadron accounts, and other unresolved cases are documented in [`docs/development/HARVEST_ALGORITHMS.md`](../../docs/development/HARVEST_ALGORITHMS.md#10-unmatched-identities-and-unresolved-cases). Use `/discord/messages` with the channel and `unparsed` filters to review raw unresolved messages.
+
 ## Validation
 
 ```cmd

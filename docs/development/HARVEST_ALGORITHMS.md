@@ -300,7 +300,85 @@ Method breakdown: `pre_kick_window: 7`, `before_next_kick_message: 315`, `left_a
 
 ---
 
-## 10. War Thunder open-squadron filtering
+## 10. Unmatched identities and unresolved cases
+
+Snapshot date: **2026-12-27**. These are intentionally preserved gaps, not silent drops.
+
+### Unlinked Discord accounts (`member_id NULL`)
+
+| Case | Count | Notes |
+|---|---:|---|
+| Unlinked Discord accounts | 1,525 | Persistent `discord_accounts` rows, `member_id NULL`, `is_current = 0` |
+| Unlinked accounts with `username NULL` | 319 | Source messages had no display name; not duplicate rows from `plac_apelowy` |
+| Unlinked accounts with no `join` event | 87 | Have other Discord group events (leave/ban) only |
+| Unlinked accounts with `plac_apelowy` kicks | 416 accounts / 453 kick events | Kick history preserved and resolvable, but not tied to a member identity |
+| Real leave/ban events on unlinked accounts not linked to kicks | 1,140 | Historical server membership churn outside tracked member identities |
+
+Rules:
+
+- Both event importers key accounts by `discord_id` (`PRIMARY KEY`) and use `INSERT OR IGNORE`, so the same Discord account seen in both `nowe_osoby` and `plac_apelowy` is one row, never duplicated.
+- All imported `plac_apelowy` kick events have an explicit numeric `discord_id` from the message mention. Name-only kick notices are not inserted into `discord_accounts`.
+- A real person can still have multiple platform identities if they use multiple Discord accounts; those are separate `discord_id` rows and are not auto-merged.
+- Unlinked accounts are not listed in `/members`; their events are visible in raw `/discord/messages` and the member database.
+- When the account later appears in the qualifying Discord roster, `import-discord-roster` assigns a new `member_id` and upserts the same `discord_accounts` row; all history keyed by `discord_id` becomes tied automatically.
+
+### `nowe_osoby` unparsed messages
+
+Total: **173**.
+
+| Reason | Count | Examples |
+|---|---:|---|
+| Discord deleted-user placeholder as system author | 45 | Default type-7 joins from deleted accounts |
+| Event mention uses deleted-user placeholder without recoverable ID | 126 | Carl-bot mentions using `456226577798135808` |
+| Event message has no resolvable user ID | 2 | `@tomash67.` leave, `@PolskiMinistrant` leave |
+
+Handling:
+
+- Not imported into `discord_group_events`/`discord_accounts`.
+- Stored in `output/discord-events.json` under `unparsed`.
+- Visible in `/discord/messages` with the `unparsed` filter.
+- The placeholder ID `456226577798135808` is never treated as a real account identity; embed `ID użytkownika` recovers the real ID when available.
+
+### `plac_apelowy` unresolved kicks
+
+Total: **31**.
+
+| Reason | Count | Details |
+|---|---:|---|
+| `deleted_user_placeholder` | 28 | Mentions using `456226577798135808` without a real embed ID |
+| `no_user_id` | 3 | Name-only or vague notices |
+
+No-ID messages:
+
+- `739448460696223755` — 4 names: `ktelesnikcki6208`, `krysmus`, `Kitek`, `NoBiceps_PL`
+- `795413975209607208` — `Sylwia888`
+- `810613244812722217` — vague nickname-mismatch mass kick with no names
+
+Handling:
+
+- Not imported into `member_lifecycle_events` and not tied to any member identity.
+- Preserved in `output/discord-apel-events.json` under `unresolved` and in the raw channel cache.
+- None of the listed names currently match a member nickname; they require manual resolution if ever needed.
+
+### Kick ↔ Discord resolution gaps
+
+Current kick resolutions: **322 `linked`**, **92 `synthetic_leave`**, **56 `no_discord_leave`** (470 total).
+
+- `no_discord_leave` splits into:
+  - **47** left later after the next kick message; the later real leave/ban remains in `discord_group_events` unlinked to the kick
+  - **9** still on server; access lost only
+- **27 current members** have the **unresolved join date** flag because they have real Discord leave/ban events not linked to a kick/membership event (**41** such events on linked accounts). Synthetic `security_breach_repair` and `plac_apelowy_kick_repair` rows are excluded from this flag.
+- **14 kick accounts** have no Discord `join` event at all; kick history exists but Discord join history is missing.
+
+### War Thunder filtered/unresolved accounts
+
+- Snapshot `warthunder-accounts.json`: **199 accounts**, **0 unresolved** lookups.
+- Member database: **156 War Thunder accounts**, all linked (`member_id` non-null).
+- **42** open-squadron (`7BOWs`) snapshot accounts are filtered from the DB and tracked in `input/warthunder-open-allowlist.csv`.
+- Allowlist file: **47 rows**, **5** currently `allow=true`.
+- Stale snapshot case: `Gometek` (`39829941`, `7BOWr`) exists in `warthunder-accounts.json` but was manually removed from `members.sqlite`; re-harvest before the next import to avoid re-inserting.
+
+## 11. War Thunder open-squadron filtering
 
 - Harvest metadata marks squadrons with `open: true | false` (`7BOWs` is open).
 - During `import-warthunder-accounts`, an account from an open squadron is kept only if:
@@ -313,7 +391,7 @@ Method breakdown: `pre_kick_window: 7`, `before_next_kick_message: 315`, `left_a
 
 ---
 
-## 11. Command reference
+## 12. Command reference
 
 | Command | Location | Purpose |
 |---|---|---|
