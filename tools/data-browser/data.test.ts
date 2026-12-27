@@ -71,14 +71,14 @@ describe('loading member database data', () => {
     expect(members[0]?.rejoined_after_kick).toBe(true)
     expect(members[0]?.missing_rejoin_event).toBe(true)
     expect(resolveMemberJoinedAt(members[0]!)).toBe('2024-01-01T00:00:00.000Z')
-    expect(members[0]?.unresolved_join_date).toBe(false)
+    expect(members[0]?.has_unlinked_discord_leave).toBe(false)
     expect(members[1]?.first_join_at).toBe('2023-12-01T00:00:00.000Z')
     expect(members[1]?.has_plac_apelowy_kick).toBe(false)
     expect(members[1]?.rejoined_after_kick).toBe(false)
     expect(members[1]?.missing_rejoin_event).toBe(false)
     expect(resolveMemberJoinedAt(members[1]!)).toBe('2023-12-01T00:00:00.000Z')
-    expect(members[1]?.unresolved_join_date).toBe(true)
-    expect(members[1]?.unresolved_join_event_count).toBe(1)
+    expect(members[1]?.has_unlinked_discord_leave).toBe(true)
+    expect(members[1]?.unlinked_discord_leave_count).toBe(1)
     expect(
       resolveMemberJoinedAt({
         joined_at: '2020-02-02T00:00:00.000Z',
@@ -142,13 +142,13 @@ describe('loading member database data', () => {
     expect(detail.rejoined_after_kick).toBe(true)
     expect(detail.missing_rejoin_event).toBe(true)
     expect(resolveMemberJoinedAt(detail)).toBe('2024-01-01T00:00:00.000Z')
-    expect(detail.unresolved_join_date).toBe(false)
+    expect(detail.has_unlinked_discord_leave).toBe(false)
 
     const bravo = expectOk(getMemberDetail(paths, 2))
     expect(bravo).not.toBeNull()
     if (bravo !== null) {
-      expect(bravo.unresolved_join_date).toBe(true)
-      expect(bravo.unresolved_join_event_count).toBe(1)
+      expect(bravo.has_unlinked_discord_leave).toBe(true)
+      expect(bravo.unlinked_discord_leave_count).toBe(1)
       expect(resolveMemberJoinedAt(bravo)).toBe('2023-12-01T00:00:00.000Z')
     }
     expect(detail.warthunder_accounts).toHaveLength(1)

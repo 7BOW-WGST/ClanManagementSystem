@@ -165,7 +165,7 @@ Applied result: 180 members renumbered (`177` changed, `3` unchanged), WOJTEK885
 
 ---
 
-## 7. Member join-date display and unresolved join date
+## 7. Member join-date display, unconfirmed join date, and unlinked Discord leave
 
 `members.joined_at` is the effective clan join date with `joined_at_source`:
 
@@ -195,17 +195,19 @@ else (discord_placeholder):
 
 `members.joined_at` is populated from Discord guild-member `joined_at` (latest server join/rejoin) during roster import. The Discord accounts table on member detail shows this directly as **Last join**.
 
-### Unresolved join date flag
+### Unlinked Discord leave flag
 
-A member gets the **unresolved join date** badge when they have a real Discord `leave`/`ban` event with no linked membership/kick event:
+Separate from join-date confirmation, a member gets the **unlinked Discord leave** flag when they have a real Discord `leave`/`ban` event with no linked membership/kick event:
 
 - `discord_group_events.event_type IN ('leave', 'ban')`
 - no matching `member_kick_discord_links` row for that event
 - exclude `source_format IN ('security_breach_repair', 'plac_apelowy_kick_repair')`
 
-Interpretation: an unlinked Discord leave/ban may mean the member left the server (or may be something else), so the member identity join date is not fully resolved. The badge appears next to **Joined at** on `/members` and in the identity section of `/members/:id`; it is not a generic Discord-event flag.
+Interpretation: an unlinked Discord leave/ban event may mean the member left the server, or may be something else. It is a Discord-event completeness warning, not a join-date source flag. The badge appears near the member name on `/members`, in an alert near the member Discord section on `/members/:id`, and on matching rows in Discord membership history.
 
-Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unresolved join date flag. Confirmed WT-derived dates are unaffected by this placeholder rule; **115** members show the `unconfirmed join date` flag.
+The two flags are independent: a member with a confirmed WT clan join date can still have unlinked Discord leave events. Current cross-tab: 91 placeholder-only, 62 WT-confirmed-only, 24 both, 5 WT-confirmed with unlinked Discord leave.
+
+Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unlinked Discord leave flag (43 events). Confirmed WT-derived dates are unaffected by the placeholder rule; **115** members show the `unconfirmed join date` flag.
 
 ### Rejoined after kick
 
@@ -390,7 +392,7 @@ Current kick resolutions: **322 `linked`**, **92 `synthetic_leave`**, **56 `no_d
 - `no_discord_leave` splits into:
   - **47** left later after the next kick message; the later real leave/ban remains in `discord_group_events` unlinked to the kick
   - **9** still on server; access lost only
-- **29 members** (27 current + 2 historical) have the **unresolved join date** flag because they have real Discord leave/ban events not linked to a kick/membership event (**43** such events on linked accounts). Synthetic `security_breach_repair` and `plac_apelowy_kick_repair` rows are excluded from this flag.
+- **29 members** (27 current + 2 historical) have the **unlinked Discord leave** flag because they have real Discord leave/ban events not linked to a kick/membership event (**43** such events on linked accounts). Synthetic `security_breach_repair` and `plac_apelowy_kick_repair` rows are excluded from this flag.
 - **14 kick accounts** have no Discord `join` event at all; kick history exists but Discord join history is missing.
 
 ### War Thunder filtered/unresolved accounts

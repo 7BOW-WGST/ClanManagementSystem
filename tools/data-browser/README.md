@@ -57,8 +57,8 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | Route | Contents |
 | --- | --- |
 | `/` | Status, counts, harvest timestamps, and links for all three data sources. |
-| `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. Joined at shows confirmed WT dates or flagged Discord placeholder dates (first join unless plac_apelowy kick, then last join); unresolved join date, former, and rejoined-after-kick badges are shown. |
-| `/members/:id` | Member identity (Joined at with source/unconfirmed flag and unresolved join date flag, former/rejoined-after-kick badges), linked Discord accounts with Latest roster snapshot state and Discord Last join, Discord membership history, clan membership history with inactivity/disciplinary category, rejoin warning, and Discord leave resolution, linked War Thunder accounts, and nickname history. |
+| `/members` | Member list with search across nicknames, Discord fields, and War Thunder fields. Joined at shows confirmed WT dates or flagged Discord placeholder dates (first join unless plac_apelowy kick, then last join); unlinked Discord leave, former, and rejoined-after-kick badges are shown. |
+| `/members/:id` | Member identity (Joined at with source/unconfirmed flag, former/rejoined-after-kick badges), unlinked Discord leave alert, linked Discord accounts with Latest roster snapshot state and Discord Last join, Discord membership history with unlinked leave markers, clan membership history with inactivity/disciplinary category, rejoin warning, and Discord leave resolution, linked War Thunder accounts, and nickname history. |
 | `/discord` | Discord harvest metadata and current roster snapshot. |
 | `/discord/messages` | Cached Discord channel messages with channel selector, class/format/author filters, search, and pagination. |
 | `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |

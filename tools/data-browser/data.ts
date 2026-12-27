@@ -48,6 +48,7 @@ export interface MemberDiscordEvent {
   event_at: string
   username: string | null
   source_format: string
+  is_unlinked_discord_leave: boolean
 }
 
 export interface MemberClanKickEvent {
@@ -97,8 +98,8 @@ export interface MemberListItem {
   latest_kick_at: string | null
   rejoined_after_kick: boolean
   missing_rejoin_event: boolean
-  unresolved_join_event_count: number
-  unresolved_join_date: boolean
+  unlinked_discord_leave_count: number
+  has_unlinked_discord_leave: boolean
   discord_accounts: MemberDiscordAccount[]
   warthunder_accounts: MemberWarthunderAccount[]
 }
@@ -266,7 +267,7 @@ interface MemberJoinInfo {
   hasPlacApelowyKick: boolean
   latestKickAt: string | null
   missingRejoinEvent: boolean
-  unresolvedJoinEventCount: number
+  unlinkedDiscordLeaveCount: number
 }
 
 const SYNTHETIC_DISCORD_EVENT_SOURCES = {
@@ -301,7 +302,7 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
       hasPlacApelowyKick: false,
       latestKickAt: null,
       missingRejoinEvent: false,
-      unresolvedJoinEventCount: 0,
+      unlinkedDiscordLeaveCount: 0,
     }
     infoByMember.set(memberId, created)
     return created
@@ -372,7 +373,7 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
       SYNTHETIC_DISCORD_EVENT_SOURCES.placKick,
     )
   for (const row of unresolved) {
-    ensure(row.member_id).unresolvedJoinEventCount = row.event_count
+    ensure(row.member_id).unlinkedDiscordLeaveCount = row.event_count
   }
 
   return infoByMember
@@ -397,15 +398,15 @@ function withJoinInfo<
   latest_kick_at: string | null
   rejoined_after_kick: boolean
   missing_rejoin_event: boolean
-  unresolved_join_event_count: number
-  unresolved_join_date: boolean
+  unlinked_discord_leave_count: number
+  has_unlinked_discord_leave: boolean
 } {
   const info = infoByMember.get(member.member_id) ?? {
     firstJoinAt: null,
     hasPlacApelowyKick: false,
     latestKickAt: null,
     missingRejoinEvent: false,
-    unresolvedJoinEventCount: 0,
+    unlinkedDiscordLeaveCount: 0,
   }
   const isFormer = member.is_former === 1
   const rejoinedAfterKick = !isFormer && info.latestKickAt !== null
@@ -419,8 +420,8 @@ function withJoinInfo<
     latest_kick_at: info.latestKickAt,
     rejoined_after_kick: rejoinedAfterKick,
     missing_rejoin_event: rejoinedAfterKick && info.missingRejoinEvent,
-    unresolved_join_event_count: info.unresolvedJoinEventCount,
-    unresolved_join_date: info.unresolvedJoinEventCount > 0,
+    unlinked_discord_leave_count: info.unlinkedDiscordLeaveCount,
+    has_unlinked_discord_leave: info.unlinkedDiscordLeaveCount > 0,
   }
 }
 
@@ -847,16 +848,29 @@ export function getMemberDetail(
           event_at: string
           username: string | null
           source_format: string
+          is_unlinked_discord_leave: number
         },
-        [number]
+        [string, string, number]
       >(
-        `SELECT e.message_id, e.discord_id, e.event_type, e.event_at, e.username, e.source_format
+        `SELECT e.message_id, e.discord_id, e.event_type, e.event_at, e.username,
+                e.source_format,
+                CASE
+                  WHEN e.event_type IN ('leave', 'ban')
+                    AND l.kick_event_key IS NULL
+                    AND e.source_format NOT IN (?, ?)
+                  THEN 1 ELSE 0
+                END AS is_unlinked_discord_leave
          FROM discord_group_events e
          JOIN discord_accounts a ON a.discord_id = e.discord_id
+         LEFT JOIN member_kick_discord_links l ON l.discord_event_message_id = e.message_id
          WHERE a.member_id = ?
          ORDER BY e.event_at DESC, e.message_id DESC`,
       )
-      .all(memberId)
+      .all(
+        SYNTHETIC_DISCORD_EVENT_SOURCES.securityBreach,
+        SYNTHETIC_DISCORD_EVENT_SOURCES.placKick,
+        memberId,
+      )
     const clanKickEvents = db
       .query<MemberClanKickEvent, [number]>(
         `SELECT e.event_key, e.message_id, e.discord_id, e.event_type, e.event_at, e.reason,
@@ -895,7 +909,10 @@ export function getMemberDetail(
       discord_accounts: discordAccounts.map(toDiscordAccount),
       warthunder_accounts: warthunderAccounts.map(toWarthunderAccount),
       nickname_events: nicknameEvents,
-      discord_events: discordEvents,
+      discord_events: discordEvents.map((event) => ({
+        ...event,
+        is_unlinked_discord_leave: event.is_unlinked_discord_leave === 1,
+      })),
       clan_kick_events: clanKickEvents,
     }
   })

@@ -353,6 +353,17 @@ export const MemberListPage: FC<{
                           </span>
                         </>
                       ) : null}
+                      {member.has_unlinked_discord_leave ? (
+                        <>
+                          {' '}
+                          <span
+                            class="badge text-bg-warning"
+                            title={`${member.unlinked_discord_leave_count} Discord leave/ban event(s) not linked to a membership/kick event`}
+                          >
+                            unlinked Discord leave ({member.unlinked_discord_leave_count})
+                          </span>
+                        </>
+                      ) : null}
                     </td>
                     <td>
                       {member.discord_accounts.length === 0
@@ -378,17 +389,6 @@ export const MemberListPage: FC<{
                             title="Clan join date is unconfirmed; this is a placeholder derived from Discord server joins"
                           >
                             unconfirmed join date
-                          </span>
-                        </>
-                      ) : null}
-                      {member.unresolved_join_date ? (
-                        <>
-                          {' '}
-                          <span
-                            class="badge text-bg-warning"
-                            title={`Unresolved join date: ${member.unresolved_join_event_count} unlinked Discord leave/ban event(s)`}
-                          >
-                            unresolved join date
                           </span>
                         </>
                       ) : null}
@@ -490,27 +490,19 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                     .
                   </div>
                 )}
-                {props.state.data.unresolved_join_date ? (
-                  <>
-                    {' '}
-                    <span
-                      class="badge text-bg-warning"
-                      title={`Unresolved join date: ${props.state.data.unresolved_join_event_count} unlinked Discord leave/ban event(s)`}
-                    >
-                      unresolved join date
-                    </span>
-                    <div class="small text-muted mt-1">
-                      {props.state.data.unresolved_join_event_count} Discord leave/ban event
-                      {props.state.data.unresolved_join_event_count === 1 ? '' : 's'} without a
-                      linked membership event may mean the member left, so the join date is
-                      unresolved.
-                    </div>
-                  </>
-                ) : null}
               </dd>
             </dl>
           </div>
         </div>
+
+        {props.state.data.has_unlinked_discord_leave ? (
+          <div class="alert alert-warning py-2" role="status">
+            <strong>{props.state.data.unlinked_discord_leave_count}</strong> Discord leave/ban
+            event
+            {props.state.data.unlinked_discord_leave_count === 1 ? '' : 's'} not linked to a
+            membership/kick event; these may indicate the member left or may be something else.
+          </div>
+        ) : null}
 
         <div class="card mb-4">
           <div class="card-body">
@@ -599,6 +591,17 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                           >
                             {event.event_type}
                           </span>
+                          {event.is_unlinked_discord_leave ? (
+                            <>
+                              {' '}
+                              <span
+                                class="badge text-bg-warning"
+                                title="Discord leave/ban event not linked to a membership/kick event"
+                              >
+                                unlinked Discord leave
+                              </span>
+                            </>
+                          ) : null}
                         </td>
                         <td>
                           <code>{event.discord_id}</code>
