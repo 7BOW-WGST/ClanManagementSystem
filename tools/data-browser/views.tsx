@@ -338,6 +338,21 @@ export const MemberListPage: FC<{
                           <span class="badge text-bg-secondary">former</span>
                         </>
                       ) : null}
+                      {member.rejoined_after_kick ? (
+                        <>
+                          {' '}
+                          <span
+                            class="badge text-bg-warning"
+                            title={
+                              member.missing_rejoin_event
+                                ? 'Kicked previously; member is active again but no join/rejoin lifecycle event is recorded after the last kick'
+                                : 'Kicked previously and rejoined after the kick'
+                            }
+                          >
+                            rejoined after kick
+                          </span>
+                        </>
+                      ) : null}
                     </td>
                     <td>
                       {member.discord_accounts.length === 0
@@ -402,8 +417,32 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                 <span class="badge text-bg-secondary">former</span>
               </>
             ) : null}
+            {props.state.data.rejoined_after_kick ? (
+              <>
+                {' '}
+                <span
+                  class="badge text-bg-warning"
+                  title={
+                    props.state.data.missing_rejoin_event
+                      ? 'Kicked previously; member is active again but no join/rejoin lifecycle event is recorded after the last kick'
+                      : 'Kicked previously and rejoined after the kick'
+                  }
+                >
+                  rejoined after kick
+                </span>
+              </>
+            ) : null}
           </h1>
           <p class="text-muted mb-0">Consolidated member database record.</p>
+          {props.state.data.rejoined_after_kick && props.state.data.missing_rejoin_event ? (
+            <p class="small text-warning-emphasis mb-0 mt-1">
+              Rejoined after kick: last kick
+              {props.state.data.latest_kick_at === null
+                ? ''
+                : ` on ${formatTimestamp(props.state.data.latest_kick_at)}`}{' '}
+              has no later join/rejoin lifecycle event; member is currently active.
+            </p>
+          ) : null}
         </div>
 
         <div class="card mb-4">
@@ -571,15 +610,25 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                           ) : event.kick_category === null ? (
                             '—'
                           ) : (
-                            <span
-                              class={`badge ${
-                                event.kick_category === 'inactivity'
-                                  ? 'text-bg-warning'
-                                  : 'text-bg-danger'
-                              }`}
-                            >
-                              {event.kick_category}
-                            </span>
+                            <>
+                              <span
+                                class={`badge ${
+                                  event.kick_category === 'inactivity'
+                                    ? 'text-bg-warning'
+                                    : 'text-bg-danger'
+                                }`}
+                              >
+                                {event.kick_category}
+                              </span>
+                              {props.state.status === 'ok' &&
+                              props.state.data.rejoined_after_kick &&
+                              props.state.data.missing_rejoin_event &&
+                              event.event_at === props.state.data.latest_kick_at ? (
+                                <div class="small text-warning-emphasis mt-1">
+                                  member active again; no join event recorded
+                                </div>
+                              ) : null}
+                            </>
                           )}
                         </td>
                         <td>

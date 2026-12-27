@@ -92,6 +92,9 @@ export interface MemberListItem {
   is_former: boolean
   first_join_at: string | null
   has_plac_apelowy_kick: boolean
+  latest_kick_at: string | null
+  rejoined_after_kick: boolean
+  missing_rejoin_event: boolean
   unresolved_join_event_count: number
   unresolved_join_date: boolean
   discord_accounts: MemberDiscordAccount[]
@@ -258,6 +261,8 @@ interface DiscordAccountRow {
 interface MemberJoinInfo {
   firstJoinAt: string | null
   hasPlacApelowyKick: boolean
+  latestKickAt: string | null
+  missingRejoinEvent: boolean
   unresolvedJoinEventCount: number
 }
 
@@ -285,6 +290,8 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
     const created: MemberJoinInfo = {
       firstJoinAt: null,
       hasPlacApelowyKick: false,
+      latestKickAt: null,
+      missingRejoinEvent: false,
       unresolvedJoinEventCount: 0,
     }
     infoByMember.set(memberId, created)
@@ -305,15 +312,38 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
   }
 
   const kicks = db
-    .query<{ member_id: number }, []>(
-      `SELECT DISTINCT a.member_id
+    .query<{ member_id: number; latest_kick_at: string }, []>(
+      `SELECT a.member_id, MAX(k.event_at) AS latest_kick_at
        FROM discord_accounts a
        JOIN member_lifecycle_events k ON k.discord_id = a.discord_id AND k.event_type = 'kick'
-       WHERE a.member_id IS NOT NULL`,
+       WHERE a.member_id IS NOT NULL
+       GROUP BY a.member_id`,
     )
     .all()
   for (const row of kicks) {
-    ensure(row.member_id).hasPlacApelowyKick = true
+    const info = ensure(row.member_id)
+    info.hasPlacApelowyKick = true
+    info.latestKickAt = row.latest_kick_at
+  }
+
+  const lifecycleJoins = db
+    .query<{ member_id: number; latest_join_at: string }, []>(
+      `SELECT a.member_id, MAX(j.event_at) AS latest_join_at
+       FROM discord_accounts a
+       JOIN member_lifecycle_events j ON j.discord_id = a.discord_id AND j.event_type = 'join'
+       WHERE a.member_id IS NOT NULL
+       GROUP BY a.member_id`,
+    )
+    .all()
+  const latestJoinByMember = new Map(
+    lifecycleJoins.map((row) => [row.member_id, row.latest_join_at]),
+  )
+  for (const [memberId, info] of infoByMember) {
+    if (info.latestKickAt === null) {
+      continue
+    }
+    const latestJoin = latestJoinByMember.get(memberId) ?? null
+    info.missingRejoinEvent = latestJoin === null || latestJoin <= info.latestKickAt
   }
 
   const unresolved = db
@@ -339,24 +369,36 @@ function loadMemberJoinInfo(db: Database): Map<number, MemberJoinInfo> {
   return infoByMember
 }
 
-function withJoinInfo<T extends { member_id: number; joined_at: string | null }>(
+function withJoinInfo<T extends { member_id: number; joined_at: string | null; is_former: number }>(
   member: T,
   infoByMember: ReadonlyMap<number, MemberJoinInfo>,
-): T & {
+): Omit<T, 'is_former'> & {
+  is_former: boolean
   first_join_at: string | null
   has_plac_apelowy_kick: boolean
+  latest_kick_at: string | null
+  rejoined_after_kick: boolean
+  missing_rejoin_event: boolean
   unresolved_join_event_count: number
   unresolved_join_date: boolean
 } {
   const info = infoByMember.get(member.member_id) ?? {
     firstJoinAt: null,
     hasPlacApelowyKick: false,
+    latestKickAt: null,
+    missingRejoinEvent: false,
     unresolvedJoinEventCount: 0,
   }
+  const isFormer = member.is_former === 1
+  const rejoinedAfterKick = !isFormer && info.latestKickAt !== null
   return {
     ...member,
+    is_former: isFormer,
     first_join_at: info.firstJoinAt,
     has_plac_apelowy_kick: info.hasPlacApelowyKick,
+    latest_kick_at: info.latestKickAt,
+    rejoined_after_kick: rejoinedAfterKick,
+    missing_rejoin_event: rejoinedAfterKick && info.missingRejoinEvent,
     unresolved_join_event_count: info.unresolvedJoinEventCount,
     unresolved_join_date: info.unresolvedJoinEventCount > 0,
   }
@@ -695,7 +737,6 @@ function readMembers(db: Database): MemberListItem[] {
   const joinInfo = loadMemberJoinInfo(db)
   return members.map((member) => ({
     ...withJoinInfo(member, joinInfo),
-    is_former: member.is_former === 1,
     discord_accounts: discordByMember.get(member.member_id) ?? [],
     warthunder_accounts: warthunderByMember.get(member.member_id) ?? [],
   }))
@@ -831,7 +872,6 @@ export function getMemberDetail(
     const joinInfo = loadMemberJoinInfo(db)
     return {
       ...withJoinInfo(member, joinInfo),
-      is_former: member.is_former === 1,
       discord_accounts: discordAccounts.map(toDiscordAccount),
       warthunder_accounts: warthunderAccounts.map(toWarthunderAccount),
       nickname_events: nicknameEvents,

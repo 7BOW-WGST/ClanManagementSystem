@@ -191,6 +191,12 @@ Interpretation: an unlinked Discord leave/ban may mean the member left the serve
 
 Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unresolved join date flag.
 
+### Rejoined after kick
+
+A currently active member with any `plac_apelowy` kick is flagged as `rejoined after kick` (former members with kicks, e.g. Foka333e, are excluded). If no `member_lifecycle_events` `join` row exists after the latest kick, the member also gets `missing_rejoin_event` and the detail view warns that the member is active again with no recorded join event.
+
+Current snapshot: **16 active members** have `rejoined_after_kick` (15 inactivity, 1 disciplinary — Gregory #3); 13 have a later Discord `join` event, while 3 have no later Discord join but are in the latest roster: Gregory #3, aragon710 #18, Patrykos10 #54. All 16 currently have `missing_rejoin_event`.
+
 ## 8. `plac_apelowy` kick extraction
 
 Channel: `🥇〛plac_apelowy` (`706100154532364318`).
