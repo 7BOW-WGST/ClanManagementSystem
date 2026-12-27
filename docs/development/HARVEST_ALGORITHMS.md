@@ -97,18 +97,19 @@ Current snapshot: **3,799 messages**, **3,484 events** (2,022 joins, 1,290 leave
 
 `member-core` has three membership tables:
 
-- `discord_accounts` — persistent account identity, `member_id` nullable, `is_current` flag for the latest roster.
+- `discord_accounts` — persistent platform accounts, `member_id` nullable; `in_latest_roster` records only presence in the latest qualifying Discord roster snapshot (not account ownership/current-account status).
 - `discord_group_events` — Discord server membership events (join/leave/ban/synthetic repairs), keyed by `message_id`.
-- `member_lifecycle_events` — clan lifecycle events, currently `kick` from `plac_apelowy`.
+- `member_lifecycle_events` — clan lifecycle events (`join`/`leave`/`kick`); currently kicks from `plac_apelowy` and manual leaves.
 
 Rules:
 
-- Roster import (`import-discord-roster`) upserts current accounts with `is_current = 1`, marks missing accounts `is_current = 0`, and never deletes historical accounts.
-- `import-discord-events` imports `nowe_osoby` events; missing `discord_id` values are inserted as unlinked historical accounts (`member_id NULL`, `is_current = 0`).
+- Roster import (`import-discord-roster`) upserts accounts in the latest qualifying roster with `in_latest_roster = 1`, marks missing accounts `in_latest_roster = 0`, and never deletes platform accounts. `members.is_former` marks former member identities independently of platform account presence.
+- `import-discord-events` imports `nowe_osoby` events; missing `discord_id` values are inserted as unlinked platform accounts (`member_id NULL`, `in_latest_roster = 0`).
 - `import-apel-events` imports kicks into `member_lifecycle_events`; missing `discord_id` values are also created as unlinked accounts.
 - No new `members` rows are invented for historical accounts; member history is derived by joining through `discord_accounts.member_id`.
 
-Current snapshot: **1,705 Discord accounts** (180 linked/current, 1,525 unlinked), **3,656 `discord_group_events`**, **470 `member_lifecycle_events` kicks**.
+Current snapshot: **1,705 Discord accounts** (183 linked, 1,522 unlinked), **182 members** (2 former: `181 Vexih@live`, `182 Foka333e`), **3,656 `discord_group_events`**, **470 `plac_apelowy` kicks + 1 manual leave**.
+
 
 ---
 
@@ -188,7 +189,7 @@ A member gets the **unresolved join date** badge when they have a real Discord `
 
 Interpretation: an unlinked Discord leave/ban may mean the member left the server (or may be something else), so the member identity join date is not fully resolved. The badge appears next to **Joined at** on `/members` and in the identity section of `/members/:id`; it is not a generic Discord-event flag.
 
-Current snapshot: **16** members display last join because of a `plac_apelowy` kick; **164** display first join; **27** members show the unresolved join date flag.
+Current snapshot: **17** members display last join because of a `plac_apelowy` kick; **165** display first join; **29** members show the unresolved join date flag.
 
 ## 8. `plac_apelowy` kick extraction
 
@@ -308,11 +309,11 @@ Snapshot date: **2026-12-27**. These are intentionally preserved gaps, not silen
 
 | Case | Count | Notes |
 |---|---:|---|
-| Unlinked Discord accounts | 1,525 | Persistent `discord_accounts` rows, `member_id NULL`, `is_current = 0` |
-| Unlinked accounts with `username NULL` | 319 | Source messages had no display name; not duplicate rows from `plac_apelowy` |
+| Unlinked Discord accounts | 1,522 | Persistent `discord_accounts` rows, `member_id NULL`, `in_latest_roster = 0` |
+| Unlinked accounts with `username NULL` | 318 | Source messages had no display name; not duplicate rows from `plac_apelowy` |
 | Unlinked accounts with no `join` event | 87 | Have other Discord group events (leave/ban) only |
-| Unlinked accounts with `plac_apelowy` kicks | 416 accounts / 453 kick events | Kick history preserved and resolvable, but not tied to a member identity |
-| Real leave/ban events on unlinked accounts not linked to kicks | 1,140 | Historical server membership churn outside tracked member identities |
+| Unlinked accounts with `plac_apelowy` kicks | 415 accounts / 452 kick events | Kick history preserved and resolvable, but not tied to a member identity |
+| Real leave/ban events on unlinked accounts not linked to kicks | 1,139 | Historical server membership churn outside tracked member identities |
 
 Rules:
 
@@ -367,15 +368,15 @@ Current kick resolutions: **322 `linked`**, **92 `synthetic_leave`**, **56 `no_d
 - `no_discord_leave` splits into:
   - **47** left later after the next kick message; the later real leave/ban remains in `discord_group_events` unlinked to the kick
   - **9** still on server; access lost only
-- **27 current members** have the **unresolved join date** flag because they have real Discord leave/ban events not linked to a kick/membership event (**41** such events on linked accounts). Synthetic `security_breach_repair` and `plac_apelowy_kick_repair` rows are excluded from this flag.
+- **29 members** (27 current + 2 historical) have the **unresolved join date** flag because they have real Discord leave/ban events not linked to a kick/membership event (**43** such events on linked accounts). Synthetic `security_breach_repair` and `plac_apelowy_kick_repair` rows are excluded from this flag.
 - **14 kick accounts** have no Discord `join` event at all; kick history exists but Discord join history is missing.
 
 ### War Thunder filtered/unresolved accounts
 
 - Snapshot `warthunder-accounts.json`: **199 accounts**, **0 unresolved** lookups.
-- Member database: **156 War Thunder accounts**, all linked (`member_id` non-null).
-- **42** open-squadron (`7BOWs`) snapshot accounts are filtered from the DB and tracked in `input/warthunder-open-allowlist.csv`.
-- Allowlist file: **47 rows**, **5** currently `allow=true`.
+- Member database: **158 War Thunder accounts**, all linked (`member_id` non-null).
+- **40** open-squadron (`7BOWs`) snapshot accounts are filtered from the DB and tracked in `input/warthunder-open-allowlist.csv`.
+- Allowlist file: **47 rows**, **7** currently `allow=true` (including former-member examples `Vexih@live` and `Foka333e`).
 - Stale snapshot case: `Gometek` (`39829941`, `7BOWr`) exists in `warthunder-accounts.json` but was manually removed from `members.sqlite`; re-harvest before the next import to avoid re-inserting.
 
 ## 11. War Thunder open-squadron filtering

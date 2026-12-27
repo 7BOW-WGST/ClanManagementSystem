@@ -8,17 +8,17 @@ function setupDatabase() {
   db.run('INSERT INTO members (member_id, nickname, joined_at) VALUES (2, ?, NULL)', ['Bravo'])
   db.run(
     `INSERT INTO discord_accounts (
-       discord_id, member_id, username, global_name, server_name, joined_at, is_current
+       discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
      ) VALUES ('100', 1, 'alpha', NULL, NULL, NULL, 1)`,
   )
   db.run(
     `INSERT INTO discord_accounts (
-       discord_id, member_id, username, global_name, server_name, joined_at, is_current
+       discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
      ) VALUES ('200', NULL, 'old_alpha', NULL, NULL, NULL, 0)`,
   )
   db.run(
     `INSERT INTO discord_accounts (
-       discord_id, member_id, username, global_name, server_name, joined_at, is_current
+       discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
      ) VALUES ('300', 2, 'bravo', NULL, NULL, NULL, 1)`,
   )
   return db
@@ -99,16 +99,16 @@ describe('importDiscordLinks', () => {
             {
               member_id: number | null
               username: string | null
-              is_current: number
+              in_latest_roster: number
             },
             [string]
           >(
-            `SELECT member_id, username, is_current
+            `SELECT member_id, username, in_latest_roster
              FROM discord_accounts
              WHERE discord_id = ?`,
           )
           .get('200'),
-      ).toEqual({ member_id: 1, username: 'old_alpha', is_current: 0 })
+      ).toEqual({ member_id: 1, username: 'old_alpha', in_latest_roster: 0 })
       expect(db.query<Record<string, unknown>, []>('PRAGMA foreign_key_check').all()).toEqual([])
 
       expect(importDiscordLinks(db, text, { dryRun: false })).toMatchObject({

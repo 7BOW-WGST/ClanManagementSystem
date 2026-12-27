@@ -11,7 +11,7 @@ function insertAccount(
 ): void {
   db.run(
     `INSERT INTO discord_accounts (
-       discord_id, member_id, username, global_name, server_name, joined_at, is_current
+       discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
      ) VALUES (?, NULL, ?, NULL, NULL, NULL, 0)`,
     [discordId, username],
   )

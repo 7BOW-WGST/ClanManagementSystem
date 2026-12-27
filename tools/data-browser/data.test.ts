@@ -54,7 +54,7 @@ describe('loading member database data', () => {
     expect(expectOk(loadMemberCounts(paths))).toEqual({
       members: 2,
       discord_accounts: 2,
-      discord_accounts_current: 2,
+      discord_accounts_in_roster: 2,
       discord_accounts_unlinked: 0,
       warthunder_accounts: 2,
       nickname_events: 2,
@@ -105,7 +105,7 @@ describe('loading member database data', () => {
 
     expect(detail.nickname).toBe('Alpha')
     expect(detail.discord_accounts).toHaveLength(1)
-    expect(detail.discord_accounts[0]?.is_current).toBe(true)
+    expect(detail.discord_accounts[0]?.in_latest_roster).toBe(true)
     expect(detail.discord_events.map((event) => event.message_id)).toEqual([
       'synthetic:plac-kick:7102:1001',
       '7002',

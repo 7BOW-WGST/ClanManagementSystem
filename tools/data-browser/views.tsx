@@ -73,8 +73,7 @@ export function formatTimestamp(value: string | null): string {
 function discordDisplay(account: MemberDiscordAccount): string {
   const username = account.username ?? account.discord_id
   const primary = account.server_name ?? account.global_name ?? username
-  const label = primary === username ? primary : `${primary} (@${username})`
-  return account.is_current ? label : `${label} (historical)`
+  return primary === username ? primary : `${primary} (@${username})`
 }
 
 function warthunderListDisplay(account: MemberWarthunderAccount): string {
@@ -141,7 +140,7 @@ export const OverviewPage: FC<{
                 <p class="mb-1">
                   <strong>{props.members.data.discord_accounts}</strong> Discord accounts{' '}
                   <span class="small text-muted">
-                    ({props.members.data.discord_accounts_current} current,{' '}
+                    ({props.members.data.discord_accounts_in_roster} in latest roster,{' '}
                     {props.members.data.discord_accounts_unlinked} unlinked)
                   </span>
                 </p>
@@ -333,6 +332,12 @@ export const MemberListPage: FC<{
                     <td>{member.member_id}</td>
                     <td>
                       <a href={`/members/${member.member_id}`}>{member.nickname}</a>
+                      {member.is_former ? (
+                        <>
+                          {' '}
+                          <span class="badge text-bg-secondary">former</span>
+                        </>
+                      ) : null}
                     </td>
                     <td>
                       {member.discord_accounts.length === 0
@@ -391,6 +396,12 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
         <div class="mb-3">
           <h1 class="h3 mb-1">
             Member #{props.state.data.member_id}: {props.state.data.nickname}
+            {props.state.data.is_former ? (
+              <>
+                {' '}
+                <span class="badge text-bg-secondary">former</span>
+              </>
+            ) : null}
           </h1>
           <p class="text-muted mb-0">Consolidated member database record.</p>
         </div>
@@ -443,7 +454,7 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                       <th scope="col">Global name</th>
                       <th scope="col">Server name</th>
                       <th scope="col">Last join</th>
-                      <th scope="col">Current</th>
+                      <th scope="col">Latest roster</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -457,10 +468,20 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                         <td>{account.server_name ?? '—'}</td>
                         <td>{formatTimestamp(account.joined_at)}</td>
                         <td>
-                          {account.is_current ? (
-                            <span class="badge text-bg-success">current</span>
+                          {account.in_latest_roster ? (
+                            <span
+                              class="badge text-bg-success"
+                              title="Present in the latest qualifying Discord roster snapshot"
+                            >
+                              in roster
+                            </span>
                           ) : (
-                            <span class="badge text-bg-secondary">historical</span>
+                            <span
+                              class="badge text-bg-secondary"
+                              title="Not present in the latest qualifying Discord roster snapshot"
+                            >
+                              not in roster
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -545,7 +566,9 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                       <tr>
                         <td>{formatTimestamp(event.event_at)}</td>
                         <td>
-                          {event.kick_category === null ? (
+                          {event.event_type !== 'kick' ? (
+                            <span class="badge text-bg-secondary">{event.event_type}</span>
+                          ) : event.kick_category === null ? (
                             '—'
                           ) : (
                             <span

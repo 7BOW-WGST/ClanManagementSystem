@@ -58,7 +58,7 @@ const UPSERT_EVENT = `
 
 const INSERT_UNLINKED_ACCOUNT = `
   INSERT OR IGNORE INTO discord_accounts (
-    discord_id, member_id, username, global_name, server_name, joined_at, is_current
+    discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
   ) VALUES (?, NULL, ?, NULL, NULL, NULL, 0)
 `
 

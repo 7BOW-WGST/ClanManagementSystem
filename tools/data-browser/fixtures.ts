@@ -25,7 +25,8 @@ export function writeMemberDb(path: string): void {
       CREATE TABLE members (
         member_id INTEGER PRIMARY KEY,
         nickname TEXT NOT NULL,
-        joined_at TEXT
+        joined_at TEXT,
+        is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
       );
       CREATE TABLE nickname_events (
         nickname_event_id INTEGER PRIMARY KEY,
@@ -43,7 +44,7 @@ export function writeMemberDb(path: string): void {
         global_name TEXT,
         server_name TEXT,
         joined_at TEXT,
-        is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+        in_latest_roster INTEGER NOT NULL DEFAULT 1 CHECK (in_latest_roster IN (0, 1))
       );
       CREATE TABLE discord_group_events (
         message_id TEXT PRIMARY KEY,

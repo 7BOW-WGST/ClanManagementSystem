@@ -153,7 +153,7 @@ describe('openMemberDatabase migration', () => {
             .query<{ name: string }, []>('PRAGMA table_info(members)')
             .all()
             .map((column) => column.name),
-        ).toEqual(['member_id', 'nickname', 'joined_at'])
+        ).toEqual(['member_id', 'nickname', 'joined_at', 'is_former'])
         expect(
           db
             .query<{ name: string }, []>('PRAGMA table_info(nickname_events)')
@@ -180,7 +180,7 @@ describe('openMemberDatabase migration', () => {
           'global_name',
           'server_name',
           'joined_at',
-          'is_current',
+          'in_latest_roster',
         ])
         expect(
           db
@@ -189,12 +189,12 @@ describe('openMemberDatabase migration', () => {
                 discord_id: string
                 member_id: number | null
                 username: string | null
-                is_current: number
+                in_latest_roster: number
               },
               []
-            >('SELECT discord_id, member_id, username, is_current FROM discord_accounts')
+            >('SELECT discord_id, member_id, username, in_latest_roster FROM discord_accounts')
             .all(),
-        ).toEqual([{ discord_id: 'a', member_id: 7, username: 'alpha', is_current: 1 }])
+        ).toEqual([{ discord_id: 'a', member_id: 7, username: 'alpha', in_latest_roster: 1 }])
         expect(
           db
             .query<{ name: string }, []>(

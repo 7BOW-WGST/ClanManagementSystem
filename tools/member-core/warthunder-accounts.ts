@@ -213,7 +213,7 @@ function loadNameMaps(db: Database): NameMaps {
     >(
       `SELECT member_id, username, global_name, server_name
        FROM discord_accounts
-       WHERE member_id IS NOT NULL AND is_current = 1`,
+       WHERE member_id IS NOT NULL AND in_latest_roster = 1`,
     )
     .all()
   for (const account of discordAccounts) {

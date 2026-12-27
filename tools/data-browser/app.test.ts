@@ -114,7 +114,7 @@ describe('members', () => {
     expect(detailHtml).toContain('synthetic leave')
     expect(detailHtml).toContain('leave')
     expect(detailHtml).toContain('(+1900800s)')
-    expect(detailHtml).toContain('current')
+    expect(detailHtml).toContain('in roster')
     expect(detailHtml).toContain('Last join')
     expect(detailHtml).toContain('Joined at')
     const bravoResponse = await app.request('/members/2')

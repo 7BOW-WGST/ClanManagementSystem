@@ -39,7 +39,8 @@ The roster and event importers accept `--input` to override their default JSON p
 CREATE TABLE members (
   member_id INTEGER PRIMARY KEY,
   nickname TEXT NOT NULL,
-  joined_at TEXT
+  joined_at TEXT,
+  is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
 );
 
 CREATE TABLE discord_accounts (
@@ -49,7 +50,7 @@ CREATE TABLE discord_accounts (
   global_name TEXT,
   server_name TEXT,
   joined_at TEXT,
-  is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+  in_latest_roster INTEGER NOT NULL DEFAULT 1 CHECK (in_latest_roster IN (0, 1))
 );
 
 CREATE TABLE discord_group_events (
@@ -113,11 +114,12 @@ CREATE TABLE warthunder_accounts (
 - `members.nickname` is a convenience current value. Until a manual event exists, the Discord importer fills it with `server_name ?? global_name ?? username`.
 - `nickname_events` is the authoritative manual nickname history. The Discord placeholder never creates an event.
 - The current nickname is the latest manual event by `event_at DESC`, then `recorded_at DESC`, then `nickname_event_id DESC`.
-- `members` and `nickname_events` persist across imports. Historically seen members stay in `members`.
-- `discord_accounts` is persistent: roster import upserts current accounts with `is_current = 1` and marks missing accounts `is_current = 0` instead of deleting them. Historical `member_id` links survive.
-- `discord_accounts.member_id` is nullable: event import creates unlinked historical accounts (`member_id NULL`, `is_current = 0`) for Discord IDs seen in the events channel.
+- `members` and `nickname_events` persist across imports. Historically seen members stay in `members`. `members.is_former` marks historical/former identities independent of platform presence.
+- `discord_accounts` is persistent: roster import upserts accounts present in the latest qualifying roster snapshot with `in_latest_roster = 1`, marks missing accounts `in_latest_roster = 0` instead of deleting them. `in_latest_roster` is only a roster-snapshot fact, not account ownership/current-account status. Historical `member_id` links survive.
+- `discord_accounts.member_id` is nullable: event import creates unlinked historical accounts (`member_id NULL`, `in_latest_roster = 0`) for Discord IDs seen in the events channel.
 - `discord_group_events` stores join/leave/ban events keyed by Discord `message_id`, linked to `discord_accounts.discord_id`.
-- Roster matching, nickname CSV lookup, and War Thunder name matching consult `is_current = 1` accounts; member detail history includes all linked accounts.
+- `member_lifecycle_events` stores member identity lifecycle events (`join`/`leave`/`kick`) keyed by platform `discord_id`; currently kicks come from `plac_apelowy` and manual leaves are supported.
+- Roster matching, nickname CSV lookup, and War Thunder name matching consult `in_latest_roster = 1` accounts; member detail history includes all linked accounts.
 - `warthunder_accounts` is the current War Thunder projection. `member_id` may be null until an account is matched or manually linked. New accounts default to `ownership_type = 'main'`; re-imports preserve manual `member_id` and `ownership_type` changes.
 - `ownership_type` is `main`, `alt`, `borrowed`, or `utility`. `utility` follows the same ownership rules as `alt` and is used by officers to maintain secondary squadrons.
 - All timestamps are full ISO 8601 UTC text.
@@ -132,11 +134,18 @@ bun run import-discord-events
 Default input: `../discord-parser/output/discord-events.json`.
 
 - Imports normalized `join`, `leave`, and `ban` events, deduplicated by `message_id`.
-- Existing `discord_accounts` rows are reused; missing `discord_id` values are created as unlinked historical accounts (`member_id NULL`, `is_current = 0`).
+- Existing `discord_accounts` rows are reused; missing `discord_id` values are created as unlinked historical accounts (`member_id NULL`, `in_latest_roster = 0`).
 - Events for linked accounts resolve to their `member_id` through `discord_accounts`; event rows themselves store `discord_id`.
 - Re-imports are idempotent: unchanged events are skipped, changed fields update in place.
 - Roster import can run before or after event import; a later roster match links the existing account rather than creating a duplicate.
 - On the current dataset this creates 1,520 unlinked accounts for 3,180 events and links 304 events to the 179 current member accounts, for 1,700 Discord accounts and 3,484 events total.
+
+### Former member example
+
+Historical former members can be represented as normal `members` rows (`is_former = 1`) with linked historical platform accounts and all their Discord/War Thunder history:
+
+- `181` — `Vexih@live`: Discord `989131867116695552` (`weksik_` / `Weks`), WT `86180882` (`7BOWs`), manual leave lifecycle event `2026-12-06T10:20:04.543Z`
+- `182` — `Foka333e`: Discord `413815103759056906` (`foka333e` / `Foka333e`), WT `65327775` (`7BOWs`), inactivity kick `2024-03-01`
 
 ## Member ID Ordering
 
@@ -183,7 +192,7 @@ discord_id,member_id
 
 - `username` is not needed; names come from `discord_accounts` and event history. Extra columns are ignored.
 - `discord_id` must exist in `discord_accounts`; `member_id` must exist in `members`.
-- Unlinked accounts (`member_id NULL`) are linked by setting `member_id`, preserving `is_current`, username, dates, and all history.
+- Unlinked accounts (`member_id NULL`) are linked by setting `member_id`, preserving `in_latest_roster`, username, dates, and all history.
 - Already-linked accounts are skipped when the member matches; moving an account to another member requires `--reassign`.
 - Multiple Discord accounts per member are allowed; one `discord_id` always stays one account row.
 - Idempotent; validates `PRAGMA foreign_key_check` on apply.

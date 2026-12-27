@@ -79,7 +79,7 @@ describe('importDiscordEvents', () => {
       ])
       db.run(
         `INSERT INTO discord_accounts (
-           discord_id, member_id, username, global_name, server_name, joined_at, is_current
+           discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
          ) VALUES (?, ?, ?, NULL, NULL, ?, 1)`,
         ['100', 1, 'member_one', '2024-01-01T00:00:00.000Z'],
       )
@@ -134,18 +134,18 @@ describe('importDiscordEvents', () => {
             discord_id: string
             member_id: number | null
             username: string | null
-            is_current: number
+            in_latest_roster: number
           },
           []
         >(
-          `SELECT discord_id, member_id, username, is_current
+          `SELECT discord_id, member_id, username, in_latest_roster
            FROM discord_accounts
            ORDER BY discord_id`,
         )
         .all()
       expect(accounts).toEqual([
-        { discord_id: '100', member_id: 1, username: 'member_one', is_current: 1 },
-        { discord_id: '200', member_id: null, username: 'Visitor', is_current: 0 },
+        { discord_id: '100', member_id: 1, username: 'member_one', in_latest_roster: 1 },
+        { discord_id: '200', member_id: null, username: 'Visitor', in_latest_roster: 0 },
       ])
 
       const storedEvents = db
@@ -231,11 +231,11 @@ describe('importDiscordEvents', () => {
             discord_id: string
             member_id: number | null
             username: string | null
-            is_current: number
+            in_latest_roster: number
           },
           [string]
         >(
-          `SELECT discord_id, member_id, username, is_current
+          `SELECT discord_id, member_id, username, in_latest_roster
            FROM discord_accounts
            WHERE discord_id = ?`,
         )
@@ -244,7 +244,7 @@ describe('importDiscordEvents', () => {
         discord_id: '200',
         member_id: 1,
         username: 'visitor_now',
-        is_current: 1,
+        in_latest_roster: 1,
       })
       expect(
         db

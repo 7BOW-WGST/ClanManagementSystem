@@ -66,7 +66,7 @@ describe('importApelEvents', () => {
       ])
       db.run(
         `INSERT INTO discord_accounts (
-           discord_id, member_id, username, global_name, server_name, joined_at, is_current
+           discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
          ) VALUES (?, ?, ?, NULL, NULL, ?, 1)`,
         ['100', 1, 'member_one', '2024-01-01T00:00:00.000Z'],
       )
@@ -130,11 +130,11 @@ describe('importApelEvents', () => {
             discord_id: string
             member_id: number | null
             username: string | null
-            is_current: number
+            in_latest_roster: number
           },
           [string]
         >(
-          `SELECT discord_id, member_id, username, is_current
+          `SELECT discord_id, member_id, username, in_latest_roster
            FROM discord_accounts
            WHERE discord_id = ?`,
         )
@@ -143,7 +143,7 @@ describe('importApelEvents', () => {
         discord_id: '200',
         member_id: null,
         username: null,
-        is_current: 0,
+        in_latest_roster: 0,
       })
 
       const stored = db

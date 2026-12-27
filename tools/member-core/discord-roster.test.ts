@@ -32,7 +32,7 @@ interface AccountRow {
   global_name: string | null
   server_name: string | null
   joined_at: string | null
-  is_current: number
+  in_latest_roster: number
 }
 
 function idMap(db: ReturnType<typeof openMemberDatabase>): Map<string, number> {
@@ -173,7 +173,7 @@ describe('importDiscordRoster', () => {
 
       const accounts = db
         .query<AccountRow, []>(
-          `SELECT discord_id, member_id, username, global_name, server_name, joined_at, is_current
+          `SELECT discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
            FROM discord_accounts
            ORDER BY member_id`,
         )
@@ -186,7 +186,7 @@ describe('importDiscordRoster', () => {
           global_name: 'Global One',
           server_name: 'Server One',
           joined_at: '2020-05-06T22:30:00.000Z',
-          is_current: 1,
+          in_latest_roster: 1,
         },
         {
           discord_id: '2',
@@ -195,7 +195,7 @@ describe('importDiscordRoster', () => {
           global_name: 'Global Two',
           server_name: null,
           joined_at: '2020-01-01T00:00:00.000Z',
-          is_current: 1,
+          in_latest_roster: 1,
         },
         {
           discord_id: '3',
@@ -204,7 +204,7 @@ describe('importDiscordRoster', () => {
           global_name: null,
           server_name: null,
           joined_at: null,
-          is_current: 1,
+          in_latest_roster: 1,
         },
       ])
 
@@ -257,14 +257,14 @@ describe('importDiscordRoster', () => {
       expect(members.map((row) => row.member_id)).toEqual([1, 2, 3])
       expect(count(db, 'discord_accounts')).toBe(3)
       const states = db
-        .query<{ discord_id: string; is_current: number }, []>(
-          'SELECT discord_id, is_current FROM discord_accounts ORDER BY discord_id',
+        .query<{ discord_id: string; in_latest_roster: number }, []>(
+          'SELECT discord_id, in_latest_roster FROM discord_accounts ORDER BY discord_id',
         )
         .all()
       expect(states).toEqual([
-        { discord_id: 'a', is_current: 0 },
-        { discord_id: 'b', is_current: 1 },
-        { discord_id: 'c', is_current: 1 },
+        { discord_id: 'a', in_latest_roster: 0 },
+        { discord_id: 'b', in_latest_roster: 1 },
+        { discord_id: 'c', in_latest_roster: 1 },
       ])
     } finally {
       db.close()
@@ -331,7 +331,7 @@ describe('importDiscordRoster', () => {
       expect(
         db
           .query<{ n: number }, []>(
-            'SELECT COUNT(*) AS n FROM discord_accounts WHERE is_current = 1',
+            'SELECT COUNT(*) AS n FROM discord_accounts WHERE in_latest_roster = 1',
           )
           .get()?.n,
       ).toBe(1)

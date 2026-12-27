@@ -18,7 +18,7 @@ function setupDatabase() {
 
   const insertAccount = db.prepare(
     `INSERT INTO discord_accounts (
-       discord_id, member_id, username, global_name, server_name, joined_at, is_current
+       discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
      ) VALUES (?, ?, ?, NULL, NULL, NULL, 1)`,
   )
   insertAccount.run('10', 1, 'alpha')

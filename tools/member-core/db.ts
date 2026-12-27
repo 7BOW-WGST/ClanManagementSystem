@@ -12,8 +12,8 @@ export interface DiscordAccountRowInput {
 }
 
 export interface SyncDiscordAccountsResult {
-  current: number
-  historical: number
+  inRoster: number
+  notInRoster: number
   linked: number
   unlinked: number
 }
@@ -28,7 +28,8 @@ const CREATE_MEMBERS = `
   CREATE TABLE IF NOT EXISTS members (
     member_id INTEGER PRIMARY KEY,
     nickname TEXT NOT NULL,
-    joined_at TEXT
+    joined_at TEXT,
+    is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))
   )
 `
 
@@ -57,7 +58,8 @@ const CREATE_DISCORD_ACCOUNTS = `
     global_name TEXT,
     server_name TEXT,
     joined_at TEXT,
-    is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+    in_latest_roster INTEGER NOT NULL DEFAULT 1
+      CHECK (in_latest_roster IN (0, 1))
   )
 `
 
@@ -66,9 +68,9 @@ const CREATE_DISCORD_ACCOUNTS_INDEX = `
   ON discord_accounts(member_id)
 `
 
-const CREATE_DISCORD_ACCOUNTS_CURRENT_INDEX = `
-  CREATE INDEX IF NOT EXISTS idx_discord_accounts_is_current
-  ON discord_accounts(is_current)
+const CREATE_DISCORD_ACCOUNTS_ROSTER_INDEX = `
+  CREATE INDEX IF NOT EXISTS idx_discord_accounts_in_latest_roster
+  ON discord_accounts(in_latest_roster)
 `
 
 const CREATE_DISCORD_GROUP_EVENTS = `
@@ -165,7 +167,7 @@ const INSERT_MEMBER = `
 
 const UPSERT_DISCORD_ACCOUNT = `
   INSERT INTO discord_accounts (
-    discord_id, member_id, username, global_name, server_name, joined_at, is_current
+    discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
   ) VALUES (?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (discord_id) DO UPDATE SET
     member_id = excluded.member_id,
@@ -173,7 +175,7 @@ const UPSERT_DISCORD_ACCOUNT = `
     global_name = excluded.global_name,
     server_name = excluded.server_name,
     joined_at = excluded.joined_at,
-    is_current = excluded.is_current
+    in_latest_roster = excluded.in_latest_roster
 `
 
 export function toIsoTimestamp(value: string | null, label = 'timestamp'): string | null {
@@ -224,6 +226,11 @@ function migrateMemberSchema(db: Database): void {
   if (renamed.has('nickname_source')) {
     db.exec('ALTER TABLE members DROP COLUMN nickname_source')
   }
+  if (!renamed.has('is_former')) {
+    db.exec(
+      'ALTER TABLE members ADD COLUMN is_former INTEGER NOT NULL DEFAULT 0 CHECK (is_former IN (0, 1))',
+    )
+  }
 }
 
 function migrateNicknameEventsSchema(db: Database): void {
@@ -233,10 +240,18 @@ function migrateNicknameEventsSchema(db: Database): void {
   }
 }
 
-// Rebuild the current-roster-only Discord account table into a persistent account table.
+// Migrate the Discord account table to persistent links and explicit latest-roster snapshot state.
 function migrateDiscordAccountsSchema(db: Database): void {
   const columns = tableColumns(db, 'discord_accounts')
+  if (columns.has('in_latest_roster')) {
+    return
+  }
   if (columns.has('is_current')) {
+    const rename = db.transaction(() => {
+      db.exec('ALTER TABLE discord_accounts RENAME COLUMN is_current TO in_latest_roster')
+      db.exec('DROP INDEX IF EXISTS idx_discord_accounts_is_current')
+    })
+    rename()
     return
   }
 
@@ -249,10 +264,11 @@ function migrateDiscordAccountsSchema(db: Database): void {
         global_name TEXT,
         server_name TEXT,
         joined_at TEXT,
-        is_current INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1))
+        in_latest_roster INTEGER NOT NULL DEFAULT 1
+          CHECK (in_latest_roster IN (0, 1))
       );
       INSERT INTO discord_accounts_new (
-        discord_id, member_id, username, global_name, server_name, joined_at, is_current
+        discord_id, member_id, username, global_name, server_name, joined_at, in_latest_roster
       )
       SELECT discord_id, member_id, username, global_name, server_name, joined_at, 1
       FROM discord_accounts;
@@ -314,7 +330,7 @@ export function openMemberDatabase(path: string): Database {
   db.exec(CREATE_DISCORD_ACCOUNTS)
   migrateDiscordAccountsSchema(db)
   db.exec(CREATE_DISCORD_ACCOUNTS_INDEX)
-  db.exec(CREATE_DISCORD_ACCOUNTS_CURRENT_INDEX)
+  db.exec(CREATE_DISCORD_ACCOUNTS_ROSTER_INDEX)
   db.exec(CREATE_DISCORD_GROUP_EVENTS)
   db.exec(CREATE_DISCORD_GROUP_EVENTS_INDEX)
   db.exec(CREATE_MEMBER_LIFECYCLE_EVENTS)
@@ -370,12 +386,12 @@ export function insertMember(
   db.run(INSERT_MEMBER, [memberId, nickname, joinedAt])
 }
 
-// Upsert the current roster and keep accounts that left the roster as historical rows.
+// Upsert the latest qualifying roster snapshot without deleting platform accounts.
 export function syncCurrentDiscordAccounts(
   db: Database,
   accounts: DiscordAccountRowInput[],
 ): SyncDiscordAccountsResult {
-  db.run('UPDATE discord_accounts SET is_current = 0')
+  db.run('UPDATE discord_accounts SET in_latest_roster = 0')
   for (const account of accounts) {
     db.run(UPSERT_DISCORD_ACCOUNT, [
       account.discordId,
@@ -391,16 +407,16 @@ export function syncCurrentDiscordAccounts(
   const row = db
     .query<
       {
-        current: number
-        historical: number
+        in_roster: number
+        not_in_roster: number
         linked: number
         unlinked: number
       },
       []
     >(
       `SELECT
-         SUM(CASE WHEN is_current = 1 THEN 1 ELSE 0 END) AS current,
-         SUM(CASE WHEN is_current = 0 THEN 1 ELSE 0 END) AS historical,
+         SUM(CASE WHEN in_latest_roster = 1 THEN 1 ELSE 0 END) AS in_roster,
+         SUM(CASE WHEN in_latest_roster = 0 THEN 1 ELSE 0 END) AS not_in_roster,
          SUM(CASE WHEN member_id IS NOT NULL THEN 1 ELSE 0 END) AS linked,
          SUM(CASE WHEN member_id IS NULL THEN 1 ELSE 0 END) AS unlinked
        FROM discord_accounts`,
@@ -408,8 +424,8 @@ export function syncCurrentDiscordAccounts(
     .get()
 
   return {
-    current: row?.current ?? 0,
-    historical: row?.historical ?? 0,
+    inRoster: row?.in_roster ?? 0,
+    notInRoster: row?.not_in_roster ?? 0,
     linked: row?.linked ?? 0,
     unlinked: row?.unlinked ?? 0,
   }
