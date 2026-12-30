@@ -30,8 +30,11 @@ import {
   type LeaderboardRow,
 } from './leaderboard'
 import {
+  createEventFromClanObservation,
+  enrichPendingLeaderboardObservations,
   recordStandaloneRosterChangeEvent,
   reconcilePendingObservations,
+  type PrimaryClanEventStats,
 } from './reconcile'
 import {
   loadEventDetails,
@@ -49,6 +52,7 @@ export interface SnapshotInput {
   nearbyRows: LeaderboardRow[]
   pagesFetched: number
   source?: 'thunderapi' | 'public'
+  leaderboardAvailable?: boolean
 }
 
 export interface SnapshotResult {
@@ -294,15 +298,37 @@ function upsertClanPageState(
   rating: number,
   source: string,
   capturedAt: string,
+  page: SqBClanPage,
 ): void {
   db.run(
-    `INSERT INTO clan_page_state (clan_id, rating, source, last_seen_at)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO clan_page_state (
+       clan_id, rating, source, battles, wins, akills, gkills, deaths, ftime,
+       leaderboard_pos, last_seen_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(clan_id) DO UPDATE SET
        rating = excluded.rating,
        source = excluded.source,
+       battles = excluded.battles,
+       wins = excluded.wins,
+       akills = excluded.akills,
+       gkills = excluded.gkills,
+       deaths = excluded.deaths,
+       ftime = excluded.ftime,
+       leaderboard_pos = excluded.leaderboard_pos,
        last_seen_at = excluded.last_seen_at`,
-    [clanId, rating, source, capturedAt],
+    [
+      clanId,
+      rating,
+      source,
+      page.battles ?? null,
+      page.wins ?? null,
+      page.akills ?? null,
+      page.gkills ?? null,
+      page.deaths ?? null,
+      page.ftime ?? null,
+      page.leaderboardPos ?? null,
+      capturedAt,
+    ],
   )
 }
 
@@ -496,22 +522,28 @@ function observationStillPending(db: Database, observationId: number): boolean {
 
 export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResult {
   const write = db.transaction((): SnapshotResult => {
-    if (!input.targetRow.has_astat) {
+    const leaderboardAvailable = input.leaderboardAvailable ?? true
+    if (leaderboardAvailable && !input.targetRow.has_astat) {
       throw new Error('Target leaderboard row is missing astat counters; refusing to record state.')
     }
 
     const previousTarget = getTargetLeaderboardRow(db, input.targetRow.clan_id)
+    const previousClanState = getClanPageState(db, input.targetRow.clan_id)
     const previousPoll = getLastSuccessfulPoll(db)
-    const previousRows = loadLeaderboardRows(db)
+    const previousRows = leaderboardAvailable ? loadLeaderboardRows(db) : new Map<string, LeaderboardClanRow>()
     const previousMembers = memberSnapshots(loadMemberState(db))
-    const pendingEventBefore = loadPendingTransactions(db)
-    const pendingObservationBefore = loadPendingObservationTransactions(db)
+    const pendingEventBefore = leaderboardAvailable ? loadPendingTransactions(db) : []
+    const pendingObservationBefore = leaderboardAvailable
+      ? loadPendingObservationTransactions(db)
+      : []
 
     const currentRowsByClan = new Map<string, LeaderboardRow>()
-    for (const row of input.nearbyRows) {
-      currentRowsByClan.set(row.clan_id, row)
+    if (leaderboardAvailable) {
+      for (const row of input.nearbyRows) {
+        currentRowsByClan.set(row.clan_id, row)
+      }
+      currentRowsByClan.set(input.targetRow.clan_id, input.targetRow)
     }
-    currentRowsByClan.set(input.targetRow.clan_id, input.targetRow)
     const currentRows = [...currentRowsByClan.values()]
 
     const source = input.source ?? 'public'
@@ -523,7 +555,7 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       squadronJoinedAt: member.squadronJoinedAt,
     }))
 
-    const baseline = previousTarget === undefined
+    const baseline = previousTarget === undefined && previousClanState === undefined
     if (baseline) {
       const pollRunId = insertPollRun(db, {
         startedAt: input.startedAt,
@@ -531,13 +563,15 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
         ok: true,
         clanRating: input.clanPage.squadronRating,
         leaderboardPos: input.targetRow.pos,
-        pagesFetched: input.pagesFetched,
+        pagesFetched: leaderboardAvailable ? input.pagesFetched : 0,
         eventsRecorded: 0,
         pendingTransactions: 0,
         source,
       })
-      for (const row of currentRows) {
-        upsertLeaderboardRow(db, row, input.capturedAt, pollRunId)
+      if (leaderboardAvailable) {
+        for (const row of currentRows) {
+          upsertLeaderboardRow(db, row, input.capturedAt, pollRunId)
+        }
       }
       updateMemberState(db, currentMembers, previousMembers, input.capturedAt, source)
       upsertClanPageState(
@@ -546,6 +580,7 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
         input.clanPage.squadronRating,
         source,
         input.capturedAt,
+        input.clanPage,
       )
       return {
         baseline: true,
@@ -555,16 +590,20 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
         pendingCount: 0,
         pendingClanObservations: 0,
         pendingLeaderboardObservations: 0,
-        pagesFetched: input.pagesFetched,
+        pagesFetched: leaderboardAvailable ? input.pagesFetched : 0,
       }
     }
 
-    const previousTargetRow = leaderboardRowFromDb(previousTarget)
+    const previousTargetRow =
+      previousTarget !== undefined ? leaderboardRowFromDb(previousTarget) : null
     const previousSnapshotAt =
-      previousPoll?.finished_at ?? previousTarget.last_seen_at ?? null
+      previousPoll?.finished_at ??
+      previousTarget?.last_seen_at ??
+      previousClanState?.last_seen_at ??
+      null
     const previousPollId = previousPoll?.id ?? null
-    const previousClanState = getClanPageState(db, input.targetRow.clan_id)
-    const previousClanRating = previousClanState?.rating ?? previousTargetRow.rating
+    const previousClanRating =
+      previousClanState?.rating ?? previousTargetRow?.rating ?? input.clanPage.squadronRating
     const currentClanRating = input.clanPage.squadronRating
     const previousSource = previousClanState?.source ?? 'public'
     const sourceChanged = previousSource !== source
@@ -625,71 +664,91 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
 
     const events: RecordedEvent[] = []
 
-    const targetDelta = diffLeaderboardRows(previousTargetRow, input.targetRow)
-    const appendedIds = newTransactionIds(
-      previousTargetRow.transactions,
-      input.targetRow.transactions,
-    )
-    const meaningfulLeaderboardChange =
-      targetDelta.battles_delta !== 0 ||
-      targetDelta.wins_delta !== 0 ||
-      targetDelta.rating_delta !== 0
-    if (meaningfulLeaderboardChange) {
-      const observationId = insertLeaderboardObservation(db, {
-        observedAt: input.capturedAt,
-        clanId: input.targetRow.clan_id,
-        ratingBefore: previousTargetRow.rating,
-        ratingAfter: input.targetRow.rating,
-        ratingDelta: targetDelta.rating_delta,
-        battlesDelta: targetDelta.battles_delta,
-        winsDelta: targetDelta.wins_delta,
-        lossesDelta: targetDelta.losses_delta,
-        akillsDelta: targetDelta.akills_delta,
-        gkillsDelta: targetDelta.gkills_delta,
-        deathsDelta: targetDelta.deaths_delta,
-        ftimeDelta: targetDelta.ftime_delta,
-        posBefore: previousTargetRow.pos,
-        posAfter: input.targetRow.pos,
-      })
-      const isReset =
-        targetDelta.battles_delta < 0 || targetDelta.wins_delta < 0
-      if (!isReset && targetDelta.battles_delta > 0) {
-        for (const transactionId of appendedIds) {
-          const resolution = findOpponent(
-            transactionId,
-            input.targetRow.clan_id,
-            currentRows,
-            previousRows,
-          )
-          if (resolution.row === null) {
-            insertObservationTransaction(db, observationId, {
+    if (leaderboardAvailable && previousTargetRow !== null) {
+      const targetDelta = diffLeaderboardRows(previousTargetRow, input.targetRow)
+      const appendedIds = newTransactionIds(
+        previousTargetRow.transactions,
+        input.targetRow.transactions,
+      )
+      const meaningfulLeaderboardChange =
+        targetDelta.battles_delta !== 0 ||
+        targetDelta.wins_delta !== 0 ||
+        targetDelta.rating_delta !== 0
+      if (meaningfulLeaderboardChange) {
+        const observationId = insertLeaderboardObservation(db, {
+          observedAt: input.capturedAt,
+          clanId: input.targetRow.clan_id,
+          ratingBefore: previousTargetRow.rating,
+          ratingAfter: input.targetRow.rating,
+          ratingDelta: targetDelta.rating_delta,
+          battlesDelta: targetDelta.battles_delta,
+          winsDelta: targetDelta.wins_delta,
+          lossesDelta: targetDelta.losses_delta,
+          akillsDelta: targetDelta.akills_delta,
+          gkillsDelta: targetDelta.gkills_delta,
+          deathsDelta: targetDelta.deaths_delta,
+          ftimeDelta: targetDelta.ftime_delta,
+          posBefore: previousTargetRow.pos,
+          posAfter: input.targetRow.pos,
+        })
+        const isReset =
+          targetDelta.battles_delta < 0 || targetDelta.wins_delta < 0
+        if (!isReset && targetDelta.battles_delta > 0) {
+          for (const transactionId of appendedIds) {
+            const resolution = findOpponent(
               transactionId,
-              resolved: false,
-              resolutionMethod: null,
-              resolutionNote: resolution.note,
-              resolvedAt: null,
-            })
-          } else {
-            const opponent = resolution.row
-            const opponentPrevious = previousRows.get(opponent.clan_id)
-            insertObservationTransaction(db, observationId, {
-              transactionId,
-              resolved: true,
-              resolutionMethod: 'poll',
-              resolutionNote: null,
-              opponent,
-              deltaFields: opponentDeltaFields(
+              input.targetRow.clan_id,
+              currentRows,
+              previousRows,
+            )
+            if (resolution.row === null) {
+              insertObservationTransaction(db, observationId, {
+                transactionId,
+                resolved: false,
+                resolutionMethod: null,
+                resolutionNote: resolution.note,
+                resolvedAt: null,
+              })
+            } else {
+              const opponent = resolution.row
+              const opponentPrevious = previousRows.get(opponent.clan_id)
+              insertObservationTransaction(db, observationId, {
+                transactionId,
+                resolved: true,
+                resolutionMethod: 'poll',
+                resolutionNote: null,
                 opponent,
-                opponentPrevious,
-                previousPollId,
-                true,
-              ),
-              resolvedAt: input.capturedAt,
-            })
+                deltaFields: opponentDeltaFields(
+                  opponent,
+                  opponentPrevious,
+                  previousPollId,
+                  true,
+                ),
+                resolvedAt: input.capturedAt,
+              })
+            }
           }
         }
       }
     }
+
+    const hasClanAstat =
+      input.clanPage.battles !== undefined &&
+      input.clanPage.wins !== undefined &&
+      input.clanPage.akills !== undefined &&
+      input.clanPage.gkills !== undefined &&
+      input.clanPage.deaths !== undefined &&
+      input.clanPage.ftime !== undefined
+    const hasPreviousClanAstat =
+      previousClanState !== undefined &&
+      previousClanState.battles !== null &&
+      previousClanState.wins !== null &&
+      previousClanState.akills !== null &&
+      previousClanState.gkills !== null &&
+      previousClanState.deaths !== null &&
+      previousClanState.ftime !== null
+    const primaryThunder =
+      source === 'thunderapi' && hasClanAstat && hasPreviousClanAstat && previousClanState !== undefined
 
     if (!sourceChanged) {
       const memberChanges = diffMembers(previousMembers, currentMembers)
@@ -712,13 +771,44 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
             }),
           )
         } else {
-          insertClanObservation(db, {
+          const observationId = insertClanObservation(db, {
             observedAt: input.capturedAt,
             ratingBefore: previousClanRating,
             ratingAfter: currentClanRating,
             memberChanges,
             source,
           })
+          if (primaryThunder && previousClanState !== undefined) {
+            const battlesDelta =
+              (input.clanPage.battles ?? 0) - (previousClanState.battles ?? 0)
+            const winsDelta =
+              (input.clanPage.wins ?? 0) - (previousClanState.wins ?? 0)
+            const stats: PrimaryClanEventStats = {
+              battlesDelta,
+              winsDelta,
+              lossesDelta: battlesDelta - winsDelta,
+              akillsDelta:
+                (input.clanPage.akills ?? 0) - (previousClanState.akills ?? 0),
+              gkillsDelta:
+                (input.clanPage.gkills ?? 0) - (previousClanState.gkills ?? 0),
+              deathsDelta:
+                (input.clanPage.deaths ?? 0) - (previousClanState.deaths ?? 0),
+              ftimeDelta:
+                (input.clanPage.ftime ?? 0) - (previousClanState.ftime ?? 0),
+              posBefore: previousClanState.leaderboard_pos ?? null,
+              posAfter: input.clanPage.leaderboardPos ?? null,
+            }
+            const primaryEvent = createEventFromClanObservation(
+              db,
+              observationId,
+              stats,
+              input.capturedAt,
+              previousSnapshotAt,
+            )
+            if (primaryEvent !== null) {
+              events.push(primaryEvent)
+            }
+          }
         }
       }
     }
@@ -732,11 +822,16 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       currentClanRating,
       source,
       input.capturedAt,
+      input.clanPage,
     )
 
-    events.push(
-      ...reconcilePendingObservations(db, input.capturedAt, previousSnapshotAt),
-    )
+    if (primaryThunder) {
+      enrichPendingLeaderboardObservations(db, input.capturedAt)
+    } else if (leaderboardAvailable) {
+      events.push(
+        ...reconcilePendingObservations(db, input.capturedAt, previousSnapshotAt),
+      )
+    }
 
     const resolvedPending: ResolvedPendingNotice[] = []
     for (const transactionId of updatedEventTransactionIds) {
@@ -766,14 +861,16 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       ok: true,
       clanRating: currentClanRating,
       leaderboardPos: input.targetRow.pos,
-      pagesFetched: input.pagesFetched,
+      pagesFetched: leaderboardAvailable ? input.pagesFetched : 0,
       eventsRecorded: events.length,
       pendingTransactions: pendingCount,
       source,
     })
 
-    for (const row of currentRows) {
-      upsertLeaderboardRow(db, row, input.capturedAt, pollRunId)
+    if (leaderboardAvailable) {
+      for (const row of currentRows) {
+        upsertLeaderboardRow(db, row, input.capturedAt, pollRunId)
+      }
     }
 
     return {
@@ -784,7 +881,7 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       pendingCount,
       pendingClanObservations,
       pendingLeaderboardObservations,
-      pagesFetched: input.pagesFetched,
+      pagesFetched: leaderboardAvailable ? input.pagesFetched : 0,
     }
   })
 

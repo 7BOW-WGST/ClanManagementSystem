@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS clan_page_state (
   clan_id TEXT PRIMARY KEY,
   rating REAL NOT NULL,
   source TEXT NOT NULL DEFAULT 'public',
+  battles INTEGER,
+  wins INTEGER,
+  akills INTEGER,
+  gkills INTEGER,
+  deaths INTEGER,
+  ftime INTEGER,
+  leaderboard_pos INTEGER,
   last_seen_at TEXT NOT NULL
 );
 
@@ -317,6 +324,13 @@ export interface ClanPageStateRow {
   clan_id: string
   rating: number
   source: string
+  battles: number | null
+  wins: number | null
+  akills: number | null
+  gkills: number | null
+  deaths: number | null
+  ftime: number | null
+  leaderboard_pos: number | null
   last_seen_at: string
 }
 
@@ -495,6 +509,13 @@ function migrateSqbSchema(db: Database): void {
   ensureColumn(db, 'member_state', 'uid', 'TEXT')
   ensureColumn(db, 'member_state', 'source', "TEXT NOT NULL DEFAULT 'public'")
   ensureColumn(db, 'clan_observations', 'source', "TEXT NOT NULL DEFAULT 'public'")
+  ensureColumn(db, 'clan_page_state', 'battles', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'wins', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'akills', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'gkills', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'deaths', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'ftime', 'INTEGER')
+  ensureColumn(db, 'clan_page_state', 'leaderboard_pos', 'INTEGER')
 }
 
 export function openSqbDatabase(path: string): Database {

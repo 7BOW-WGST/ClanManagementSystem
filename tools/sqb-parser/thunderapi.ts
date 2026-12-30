@@ -197,8 +197,29 @@ export function thunderDetailsToClanPage(details: ThunderSqbDetails): SqBClanPag
     clanTag: details.tag,
     memberCount: details.membersCount,
     squadronRating: details.squadronRating,
+    battles: details.battles,
+    wins: details.wins,
+    akills: details.akills,
+    gkills: details.gkills,
+    deaths: details.deaths,
+    ftime: details.ftime,
+    leaderboardPos: null,
     members,
   }
+}
+
+function parseThunderLeaderboardPos(raw: unknown, clanId: string): number | null {
+  if (!isRecord(raw)) {
+    return null
+  }
+  const idValue = raw.id
+  const id =
+    typeof idValue === 'string' ? idValue : typeof idValue === 'number' ? String(idValue) : ''
+  if (id !== '' && id !== clanId) {
+    throw new Error(`ThunderAPI leaderboard returned clan ${id}, expected ${clanId}.`)
+  }
+  const pos = raw.pos
+  return typeof pos === 'number' && Number.isFinite(pos) ? pos : null
 }
 
 export async function fetchThunderClanPage(config: SqbConfig): Promise<SqBClanPage> {
@@ -208,5 +229,15 @@ export async function fetchThunderClanPage(config: SqbConfig): Promise<SqBClanPa
   if (details.id !== config.clanId) {
     throw new Error(`ThunderAPI returned clan ${details.id}, expected ${config.clanId}.`)
   }
-  return thunderDetailsToClanPage(details)
+  const page = thunderDetailsToClanPage(details)
+  try {
+    const leaderboard = await requestJson(
+      `${config.thunderApiUrl}/v1/clans/leaderboard/${encodeURIComponent(config.clanId)}`,
+      config,
+    )
+    page.leaderboardPos = parseThunderLeaderboardPos(leaderboard, config.clanId)
+  } catch {
+    page.leaderboardPos = null
+  }
+  return page
 }

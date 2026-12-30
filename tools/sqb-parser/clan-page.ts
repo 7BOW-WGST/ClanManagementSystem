@@ -13,6 +13,14 @@ export interface SqBClanPage {
   memberCount: number
   squadronRating: number
   members: SqBParsedMember[]
+  // Present when the snapshot comes from ThunderAPI astat/leaderboard endpoints.
+  battles?: number
+  wins?: number
+  akills?: number
+  gkills?: number
+  deaths?: number
+  ftime?: number
+  leaderboardPos?: number | null
 }
 
 const MEMBER_ROW =

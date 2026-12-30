@@ -459,12 +459,14 @@ Tool: `tools/sqb-parser`.
 
 #### Sources
 
-- ThunderAPI (primary clan/member state for 7BOW `1039903`):
-  `GET https://thunderapi.mahoyoshino.hu/v1/clans/1039903`
+- ThunderAPI (primary event source for 7BOW `1039903`):
+  `GET https://thunderapi.mahoyoshino.hu/v1/clans/1039903` and
+  `GET https://thunderapi.mahoyoshino.hu/v1/clans/leaderboard/1039903`
   - members with `uid`, nickname, rank, `joined_at`
   - decimal `member_ratings.<uid>.dr_era5_hist` (missing treated as `0`)
   - squadron `astat` counters (rating, battles, wins, air/ground kills, deaths, flight time)
-- Public leaderboard JSON (always used for transactions/opponents):
+  - 1-based leaderboard position
+- Public leaderboard JSON (secondary enrichment/fallback for transactions/opponents):
   `GET https://warthunder.com/en/community/getclansleaderboard/dif/_hist/page/<N>/sort/dr_era5`
   - 20 squadrons per page, sorted by `dr_era5_hist`
   - `astat`: `dr_era5_hist`, `battles_hist`, `wins_hist`, `akills_hist`, `gkills_hist`, `deaths_hist`, `ftime_hist`
@@ -490,39 +492,32 @@ Fixed UTC session constants (not dynamic):
 after session end (`SQB_SESSION_GRACE_MINUTES`); otherwise it idles until the next window start.
 `bun run poll` performs one cycle regardless of the schedule.
 
-#### Baseline, independent source states, and reconciliation
+#### Baseline, primary event creation, and official enrichment
 
-1. Fetch ThunderAPI clan/member state (or fall back to the public clan page on failure).
-2. Locate 7BOW's leaderboard row: previous `pos` page hint (±4 pages), rating approximate binary-search fallback with wider nearby page scan (source ratings can differ during lag).
-3. Fetch nearby leaderboard pages covering the leaderboard rating ±1000 (default), capped by `SQB_MAX_OPPONENT_PAGES`.
-4. Clan-source and leaderboard fetches must succeed. Network/parse failures are logged as failed polls; a rating mismatch is normal source lag and never fails the poll.
-5. First successful poll records the baseline in `member_state`, `clan_page_state` (with `source`), and `leaderboard_clans`; no event.
-6. Each source is diffed against its own previous state every successful poll:
-   - **Clan source**: member rating/roster/role/join-date changes plus `rating_before -> rating_after` from `clan_page_state`.
-     - A source switch (`thunderapi` ↔ `public`) resets the clan/member baseline silently without metric diffs, because rounded public integers and ThunderAPI decimals are not comparable.
-     - Roster-only change (rating unchanged, no member rating changes) emits `roster_change` immediately.
-     - Rating/member-rating changes become pending `clan_observations` with child rows in `clan_observation_members`.
-   - **Leaderboard**: target row vs stored `leaderboard_clans` row.
-     - If battles, wins, or rating changed, store a pending `leaderboard_observations` row with rating transition and stat/position deltas; new transaction IDs go to `leaderboard_observation_transactions`.
-     - `astat`-only changes without battle/win/rating change update state but do not create an observation.
-     - Pure transaction-ring change without battle/win/rating change updates state and is ignored.
-7. Reconciliation matches pending observations from both sources by rating transition:
-   - Pending observations for each source form chains by `rating_after == next.rating_before`.
-   - Start from the earliest pending observation of each source; require equal `rating_before`.
-   - Find the earliest common `rating_after` reachable as a prefix chain on both sides.
-   - One-to-one or chain-merged observation sets create one combined `sqb_events` row. Member changes are aggregated by username; leaderboard deltas are summed; transaction rows are copied to `sqb_event_transactions`.
-   - Observations are marked `matched` with `matched_event_id`; unmatched observations stay pending and appear in `status`.
+1. Fetch ThunderAPI clan/member state + leaderboard position (or fall back to the public clan page on failure).
+2. Try to locate 7BOW's official leaderboard row: previous `pos` page hint (?4 pages), rating approximate binary-search fallback with wider nearby page scan. Fetch nearby pages covering rating ?1000 (default), capped by `SQB_MAX_OPPONENT_PAGES`.
+3. For ThunderAPI source, official leaderboard failure is non-fatal: record ThunderAPI events with `leaderboardAvailable=false`/warning and retry official enrichment next poll. For public fallback source, official leaderboard is required.
+4. First successful poll records the baseline in `member_state`, `clan_page_state` (including ThunderAPI `astat` and position), and `leaderboard_clans`; no event.
+5. **ThunderAPI primary path:** each poll diffs clan/member state and `astat` deltas against `clan_page_state`:
+   - A source switch (`thunderapi` <-> `public`) resets the clan/member baseline silently without metric diffs.
+   - Roster-only change (rating unchanged, no member rating changes) emits `roster_change` immediately.
+   - Rating/member-rating changes create a matched `clan_observations` row and immediately create an `sqb_events` row from the ThunderAPI observation plus `astat` deltas (battles/wins/kills/deaths/ftime) and position. No waiting for the official leaderboard.
+   - First poll after upgrading a legacy DB without stored `astat` columns seeds the astat baseline without creating a partial event.
+6. **Official leaderboard enrichment/fallback:** target row vs stored `leaderboard_clans` row:
+   - If battles, wins, or rating changed, store `leaderboard_observations` with rating transition/stat/position deltas; new transaction IDs go to `leaderboard_observation_transactions`.
+   - Pending official observations are matched to existing ThunderAPI events by rating transition (including chains) and attach transactions/opponents without creating duplicate events or regrouping primary events. Unmatched observations stay pending and never block newer events.
+   - For public fallback source, the legacy two-source reconciliation still combines pending public clan observations and official leaderboard observations into events with `source='public'`.
 
-Combined event classification:
+Event classification (primary path uses ThunderAPI `astat` deltas):
 
 | Condition | `event_type` |
 |---|---|
-| any chained leaderboard observation has `battles_hist` or `wins_hist` decrease | `season_reset` |
-| summed `battles_delta > 0` | `battle` |
+| `battles_delta < 0` or `wins_delta < 0` | `season_reset` |
+| `battles_delta > 0` | `battle` |
 | rating delta or member rating change without battle increase | `rating_adjustment` |
 | only roster/role/join-date changed | `roster_change` |
 
-Combined events store `clan_observation_count`, `leaderboard_observation_count`, `source`,
+Events store `clan_observation_count`, `leaderboard_observation_count`, `source`,
 `provenance` (`observed_window`), and `confidence` (`single_battle`, `aggregate_window`, or
 `partial`).
 

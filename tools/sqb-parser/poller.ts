@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { parseClanPage, type SqBClanPage } from './clan-page'
 import type { SqbConfig } from './config'
-import { getTargetLeaderboardRow } from './db'
+import { getTargetLeaderboardRow, leaderboardRowFromDb } from './db'
 import {
   appendJsonl,
   serializePendingResolution,
@@ -113,27 +113,64 @@ export async function pollOnce(
       return rows
     }
 
-    const located = await locateTargetPage({
-      targetClanId: config.clanId,
-      targetRating: clanPage.squadronRating,
-      hintPos,
-      fetchPage,
-    })
-    const targetRow = located.row
-    if (!targetRow.has_astat) {
-      throw new Error(
-        `Target clan ${config.clanId} leaderboard row is missing astat counters; refusing to record state.`,
-      )
-    }
+    let targetRow: LeaderboardRow
+    let nearbyRows: LeaderboardRow[] = []
+    let pagesFetched = 0
+    let leaderboardAvailable = true
+    try {
+      const located = await locateTargetPage({
+        targetClanId: config.clanId,
+        targetRating: clanPage.squadronRating,
+        hintPos,
+        fetchPage,
+      })
+      targetRow = located.row
+      if (!targetRow.has_astat) {
+        throw new Error(
+          `Target clan ${config.clanId} leaderboard row is missing astat counters; refusing to record state.`,
+        )
+      }
 
-    const nearby = await collectNearbyRows({
-      targetPage: located.page,
-      targetPageRows: located.rows,
-      targetRating: targetRow.rating,
-      window: config.opponentRatingWindow,
-      maxPages: config.maxOpponentPages,
-      fetchPage,
-    })
+      const nearby = await collectNearbyRows({
+        targetPage: located.page,
+        targetPageRows: located.rows,
+        targetRating: targetRow.rating,
+        window: config.opponentRatingWindow,
+        maxPages: config.maxOpponentPages,
+        fetchPage,
+      })
+      nearbyRows = nearby.rows
+      pagesFetched = nearby.pagesFetched
+    } catch (leaderboardError) {
+      if (source !== 'thunderapi') {
+        throw leaderboardError
+      }
+      const message =
+        leaderboardError instanceof Error ? leaderboardError.message : String(leaderboardError)
+      console.warn(
+        `[sqb] official leaderboard fetch failed (${message}); continuing with ThunderAPI primary events only.`,
+      )
+      leaderboardAvailable = false
+      targetRow =
+        hintRow !== undefined
+          ? leaderboardRowFromDb(hintRow)
+          : {
+              clan_id: config.clanId,
+              pos: 0,
+              name: config.clanName,
+              tag: '',
+              members_cnt: 0,
+              rating: Math.round(clanPage.squadronRating),
+              battles: 0,
+              wins: 0,
+              akills: 0,
+              gkills: 0,
+              deaths: 0,
+              ftime: 0,
+              transactions: [],
+              has_astat: false,
+            }
+    }
 
     const capturedAt = now().toISOString()
     const result = recordSnapshot(db, {
@@ -141,16 +178,17 @@ export async function pollOnce(
       capturedAt,
       clanPage,
       targetRow,
-      nearbyRows: nearby.rows,
-      pagesFetched: nearby.pagesFetched,
+      nearbyRows,
+      pagesFetched,
       source,
+      leaderboardAvailable,
     })
 
     // When pending opponent transactions accumulate, run a wider automatic
     // backfill scan instead of waiting for the manual resolve-opponents command.
     let resolvedPending = [...result.resolvedPending]
     let pendingCount = result.pendingCount
-    if (pendingCount >= config.autoResolvePendingThreshold) {
+    if (leaderboardAvailable && pendingCount >= config.autoResolvePendingThreshold) {
       const auto = await resolvePendingOpponents(db, config, {
         radiusPages: config.resolveRadiusPages,
         maxPages: config.autoResolveMaxPages,

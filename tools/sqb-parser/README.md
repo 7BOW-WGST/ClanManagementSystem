@@ -25,12 +25,13 @@ immediate fetch + diff cycle regardless of the schedule.
 
 ## Sources
 
-1. **ThunderAPI** (primary for 7BOW clan/member state):
-   `GET /v1/clans/1039903`
+1. **ThunderAPI** (primary event source for 7BOW clan/member state):
+   `GET /v1/clans/1039903` and `GET /v1/clans/leaderboard/1039903`
    - member `uid`, nickname, rank/role, `joined_at`
    - decimal `member_ratings.<uid>.dr_era5_hist` (missing entries treated as `0`)
    - squadron `astat`: rating, battles, wins, air/ground kills, deaths, flight time
-2. **Public leaderboard JSON** (always fetched):
+   - 1-based leaderboard position
+2. **Public leaderboard JSON** (secondary enrichment/fallback):
    `GET https://warthunder.com/en/community/getclansleaderboard/dif/_hist/page/<N>/sort/dr_era5`
    - 7BOW's `astat` counters and `pos`
    - nearby squadrons around 7BOW's rating
@@ -40,8 +41,10 @@ immediate fetch + diff cycle regardless of the schedule.
 
 Every snapshot stores the `source` that produced it (`thunderapi` or `public`). On a source
 switch the clan/member rating baseline is reset silently, so rounded public integers are never
-diffed against ThunderAPI decimals. Leaderboard transactions and opponent resolution continue
-from the official public leaderboard.
+diffed against ThunderAPI decimals. ThunderAPI is authoritative for event creation; the official
+leaderboard is only used to attach transactions/opponents later and as fallback when ThunderAPI
+is unavailable. If the official leaderboard fetch fails while ThunderAPI succeeds, the poll still
+records ThunderAPI events with a warning and retries official enrichment next poll.
 
 ## Commands
 
@@ -68,8 +71,9 @@ Options:
 --max-pages <n>        resolve-opponents request cap
 ```
 
-Note: the `status`/`poll` output keeps the public leaderboard `pos` value as returned by the
-official endpoint (0-based). The status harvester stores ThunderAPI's 1-based `pos`.
+Note: ThunderAPI primary events use ThunderAPI's 1-based leaderboard `pos`; the `status` output's
+leaderboard line still shows the public leaderboard row position as returned by the official
+endpoint.
 
 ## Configuration
 
@@ -109,24 +113,23 @@ SQB_PANEL_PORT=3200
 ThunderAPI is unofficial with no SLA: requests are paced, retried with backoff on `429`/`5xx`,
 and optionally authenticated with `SQB_THUNDERAPI_TOKEN`.
 
-## Reconciliation and events
+## Event creation and official enrichment
 
-The clan source (ThunderAPI or fallback public page) and the official leaderboard are diffed
-independently against their own previous state:
+**ThunderAPI primary path:** clan/member changes (rating transition, decimal personal rating,
+roster/role/join-date, and ThunderAPI `astat` battle/win/stat deltas) create events immediately
+on the poll where ThunderAPI reports them — no waiting for the official leaderboard. Roster-only
+changes emit `roster_change` directly; other changes are stored as matched `clan_observations`
+and linked to the event. Events store `source`, `provenance` (`observed_window`), and confidence
+(`single_battle`, `aggregate_window`, or `partial`). Event types: `battle`, `season_reset`,
+`rating_adjustment`, `roster_change`.
 
-- clan changes (rating transition, member decimal rating/roster/role/join-date changes) become
-  pending `clan_observations`
-- roster-only changes (rating unchanged, no member rating changes) emit `roster_change` directly
-- leaderboard changes (rating/battles/wins/stat/position deltas, new transaction IDs) become
-  pending `leaderboard_observations`
-
-Reconciliation matches pending observations by their rating transition (`rating_before ->
-rating_after`), including chains when one source batches multiple battles. Unmatched
-observations stay pending and are shown by `status`.
-
-Combined events store `clan_observation_count`, `leaderboard_observation_count`, `source`,
-`provenance` (`observed_window`), and `confidence` (`single_battle`, `aggregate_window`, or
-`partial`). Event types: `battle`, `season_reset`, `rating_adjustment`, `roster_change`.
+**Official leaderboard enrichment/fallback:** official changes still create
+`leaderboard_observations` with transaction IDs and resolved/pending opponents, but they are
+matched to already-created ThunderAPI events by rating transition (including chains) and attach
+transactions/opponents without creating duplicate events or regrouping primary events. Unmatched
+official observations stay pending without blocking newer events. If ThunderAPI is unavailable,
+the public clan page + official leaderboard fallback path still reconciles and creates events
+with `source = 'public'`.
 
 Member `Activity` is **not** fetched, stored, or used for SQB battle detection; it is an
 all-battle metric tracked by the status harvester instead.
