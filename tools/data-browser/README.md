@@ -26,6 +26,8 @@ The browser reads these files directly on each request and never creates or modi
 - `tools/discord-parser/output/discord-server-members.json` — all current guild member IDs for kick-resolution presence checks.
 - `tools/discord-parser/cache/discord.sqlite` — cached raw Discord event-channel messages and classifications for review.
 - `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW, the open 7BOWs squadron, and the 7BOWr reserve squadron.
+- `tools/warthunder-status-parser/output/warthunder-status.sqlite` — three-squadron status snapshots, member state, and status diff events.
+- `tools/sqb-parser/output/sqb.sqlite` — 7BOW SQB events, per-battle placeholder records, pending opponent transactions, and reserved submission tables.
 
 Source files are produced by the existing tools:
 
@@ -50,6 +52,16 @@ cd tools\warthunder-parser
 bun run harvest
 ```
 
+```cmd
+cd tools\warthunder-status-parser
+bun run poll
+```
+
+```cmd
+cd tools\sqb-parser
+bun run poll
+```
+
 Missing or unreadable files are shown as an empty or error state in the app instead of stopping the server.
 
 ## Pages
@@ -62,6 +74,8 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | `/discord` | Discord harvest metadata and current roster snapshot. |
 | `/discord/messages` | Cached Discord channel messages with channel selector, class/format/author filters, search, and pagination. |
 | `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |
+| `/warthunder/status` | Latest status-monitor poll, three-squadron snapshots (rating, activity, rank, season, source), member table with UIDs and decimal ratings, and recent status events. |
+| `/sqb` | Latest SQB state, recent events with provenance/confidence and member deltas, per-battle placeholder records, pending opponent transactions, and read-only player-submission stub status. |
 
 ## Notes
 

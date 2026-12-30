@@ -8,9 +8,11 @@ import {
   loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
+  loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
   loadWarthunderSnapshot,
+  loadWarthunderStatus,
   type DataPaths,
   type DiscordMessageCounts,
   type DiscordMessageSnapshot,
@@ -23,7 +25,9 @@ import {
   MemberDetailPage,
   MemberListPage,
   OverviewPage,
+  SqbPage,
   WarThunderPage,
+  WarThunderStatusPage,
 } from './views'
 
 export function createApp(paths: DataPaths = defaultDataPaths): Hono {
@@ -35,6 +39,8 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
         members={loadMemberCounts(paths)}
         discord={loadDiscordRoster(paths)}
         warthunder={loadWarthunderSnapshot(paths)}
+        status={loadWarthunderStatus(paths)}
+        sqb={loadSqbSnapshot(paths)}
       />,
     ),
   )
@@ -142,6 +148,12 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       />,
     ),
   )
+
+  app.get('/warthunder/status', (c) =>
+    c.html(<WarThunderStatusPage state={loadWarthunderStatus(paths)} />),
+  )
+
+  app.get('/sqb', (c) => c.html(<SqbPage state={loadSqbSnapshot(paths)} />))
 
   return app
 }

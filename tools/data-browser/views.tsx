@@ -12,10 +12,19 @@ import type {
   MemberListItem,
   MemberWarthunderAccount,
   SourceResult,
+  SqbSnapshot,
   WarthunderSnapshot,
+  WarthunderStatusSnapshot,
 } from './data'
 
-type NavKey = 'overview' | 'members' | 'discord' | 'discord-messages' | 'warthunder'
+type NavKey =
+  | 'overview'
+  | 'members'
+  | 'discord'
+  | 'discord-messages'
+  | 'warthunder'
+  | 'warthunder-status'
+  | 'sqb'
 
 const navItems: Array<{ href: string; label: string; key: NavKey }> = [
   { href: '/', label: 'Overview', key: 'overview' },
@@ -23,6 +32,8 @@ const navItems: Array<{ href: string; label: string; key: NavKey }> = [
   { href: '/discord', label: 'Discord', key: 'discord' },
   { href: '/discord/messages', label: 'Discord messages', key: 'discord-messages' },
   { href: '/warthunder', label: 'War Thunder', key: 'warthunder' },
+  { href: '/warthunder/status', label: 'WT status', key: 'warthunder-status' },
+  { href: '/sqb', label: 'SQB', key: 'sqb' },
 ]
 
 const tableClass = 'table table-sm align-middle mb-0'
@@ -114,6 +125,8 @@ export const OverviewPage: FC<{
   members: SourceResult<MemberCounts>
   discord: SourceResult<DiscordRoster>
   warthunder: SourceResult<WarthunderSnapshot>
+  status: SourceResult<WarthunderStatusSnapshot>
+  sqb: SourceResult<SqbSnapshot>
 }> = (props) => (
   <Layout title="Overview" active="overview">
     <div class="mb-4">
@@ -259,6 +272,99 @@ export const OverviewPage: FC<{
             ) : (
               <div class="flex-grow-1">
                 <ErrorAlert message={props.warthunder.message} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body d-flex flex-column">
+            <h2 class="h5 card-title">War Thunder status monitor</h2>
+            <p class="text-muted small">
+              <code>tools/warthunder-status-parser/output/warthunder-status.sqlite</code>
+            </p>
+            {props.status.status === 'ok' ? (
+              <div class="flex-grow-1">
+                <p class="mb-1">
+                  <strong>{props.status.data.squadrons.length}</strong> squadrons,{' '}
+                  <strong>{props.status.data.members.length}</strong> members
+                </p>
+                <p class="mb-1">
+                  <strong>{props.status.data.events.length}</strong> recent status events shown
+                </p>
+                <p class="mb-0 small text-muted">
+                  Latest poll:{' '}
+                  {props.status.data.latestPoll === null
+                    ? 'none'
+                    : `#${props.status.data.latestPoll.id} ${props.status.data.latestPoll.ok === 1 ? 'ok' : 'FAILED'} at ${formatTimestamp(props.status.data.latestPoll.finished_at)}`}
+                </p>
+                <a class="btn btn-sm btn-outline-primary mt-3" href="/warthunder/status">
+                  Browse status monitor
+                </a>
+              </div>
+            ) : props.status.status === 'missing' ? (
+              <div class="flex-grow-1">
+                <p class="text-muted mb-2">Not generated yet.</p>
+                <p class="small text-muted mb-1">
+                  Run in <code>tools/warthunder-status-parser</code>:
+                </p>
+                <pre class="bg-light border rounded p-2 small mb-0">
+                  <code>{'bun run poll\nbun run monitor'}</code>
+                </pre>
+              </div>
+            ) : (
+              <div class="flex-grow-1">
+                <ErrorAlert message={props.status.message} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body d-flex flex-column">
+            <h2 class="h5 card-title">SQB battle tracker</h2>
+            <p class="text-muted small">
+              <code>tools/sqb-parser/output/sqb.sqlite</code>
+            </p>
+            {props.sqb.status === 'ok' ? (
+              <div class="flex-grow-1">
+                <p class="mb-1">
+                  <strong>{props.sqb.data.totalEvents}</strong> events,{' '}
+                  <strong>{props.sqb.data.totalBattles}</strong> battle placeholders
+                </p>
+                <p class="mb-1">
+                  <strong>{props.sqb.data.pendingTransactionCount}</strong> pending opponent
+                  transactions
+                </p>
+                <p class="mb-0 small text-muted">
+                  Latest poll:{' '}
+                  {props.sqb.data.latestPoll === null
+                    ? 'none'
+                    : `#${props.sqb.data.latestPoll.id} ${props.sqb.data.latestPoll.ok === 1 ? 'ok' : 'FAILED'} at ${formatTimestamp(props.sqb.data.latestPoll.finished_at)}`}
+                </p>
+                <a class="btn btn-sm btn-outline-primary mt-3" href="/sqb">
+                  Browse SQB tracker
+                </a>
+              </div>
+            ) : props.sqb.status === 'missing' ? (
+              <div class="flex-grow-1">
+                <p class="text-muted mb-2">Not generated yet.</p>
+                <p class="small text-muted mb-1">
+                  Run in <code>tools/sqb-parser</code>:
+                </p>
+                <pre class="bg-light border rounded p-2 small mb-0">
+                  <code>{'bun run poll\nbun run monitor'}</code>
+                </pre>
+              </div>
+            ) : (
+              <div class="flex-grow-1">
+                <ErrorAlert message={props.sqb.message} />
               </div>
             )}
           </div>
@@ -1517,5 +1623,623 @@ export const WarThunderPage: FC<{
       </div>
     )}
   </Layout>
+  )
+}
+
+function formatDecimal(value: number | null): string {
+  if (value === null) {
+    return 'n/a'
+  }
+  return String(value)
+}
+
+function formatSignedDecimal(value: number | null): string {
+  if (value === null) {
+    return 'n/a'
+  }
+  return value > 0 ? `+${value}` : String(value)
+}
+
+function formatSignedInteger(value: number): string {
+  return value > 0 ? `+${value}` : String(value)
+}
+
+export const WarThunderStatusPage: FC<{
+  state: SourceResult<WarthunderStatusSnapshot>
+}> = (props) => {
+  const squadronsByCode =
+    props.state.status === 'ok'
+      ? new Map(props.state.data.squadrons.map((squadron) => [squadron.squadron_id, squadron]))
+      : new Map()
+
+  return (
+    <Layout title="War Thunder status monitor" active="warthunder-status">
+      <div class="mb-3">
+        <h1 class="h3 mb-1">War Thunder status monitor</h1>
+        <p class="text-muted mb-0">
+          Aligned 10-minute snapshots for 7BOW, 7BOWs, and 7BOWr: roster diffs, decimal personal
+          ratings, activity, season, and leaderboard position.
+        </p>
+      </div>
+
+      {props.state.status === 'missing' ? (
+        <MissingSource
+          message="The War Thunder status database has not been generated yet."
+          location="tools/warthunder-status-parser"
+          commands={['bun run poll', 'bun run monitor']}
+        />
+      ) : props.state.status === 'error' ? (
+        <ErrorAlert message={props.state.message} />
+      ) : (
+        <div>
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Latest poll</h2>
+              {props.state.data.latestPoll === null ? (
+                <p class="text-muted mb-0">No polls recorded yet.</p>
+              ) : (
+                <div>
+                  <p class="mb-2">
+                    <span
+                      class={`badge ${props.state.data.latestPoll.ok === 1 ? 'text-bg-success' : 'text-bg-danger'}`}
+                    >
+                      {props.state.data.latestPoll.ok === 1 ? 'ok' : 'FAILED'}
+                    </span>{' '}
+                    <span class="badge text-bg-secondary">
+                      poll #{props.state.data.latestPoll.id}
+                    </span>{' '}
+                    <span class="badge text-bg-secondary">
+                      squadrons {props.state.data.latestPoll.squadrons_ok}
+                    </span>{' '}
+                    <span class="badge text-bg-secondary">
+                      events {props.state.data.latestPoll.events_recorded}
+                    </span>
+                  </p>
+                  <p class="mb-1 small">
+                    Started {formatTimestamp(props.state.data.latestPoll.started_at)} &middot;
+                    finished {formatTimestamp(props.state.data.latestPoll.finished_at)}
+                  </p>
+                  {props.state.data.latestPoll.error === null ? null : (
+                    <p class="mb-0 small text-danger">{props.state.data.latestPoll.error}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Squadron snapshots</h2>
+              {props.state.data.squadrons.length === 0 ? (
+                <p class="text-muted mb-0">No squadron snapshots recorded yet.</p>
+              ) : (
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Squadron</th>
+                        <th scope="col">Clan</th>
+                        <th scope="col">Members</th>
+                        <th scope="col">Rating</th>
+                        <th scope="col">Activity</th>
+                        <th scope="col">Rank</th>
+                        <th scope="col">Battles/Wins</th>
+                        <th scope="col">Season</th>
+                        <th scope="col">Source</th>
+                        <th scope="col">Fetched</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.state.data.squadrons.map((squadron) => (
+                        <tr>
+                          <td>
+                            <strong>{squadron.code}</strong>{' '}
+                            <code class="small">{squadron.squadron_id}</code>
+                          </td>
+                          <td>
+                            [{squadron.tag}] {squadron.name}
+                            <div class="small text-muted">{squadron.status ?? 'n/a'}</div>
+                          </td>
+                          <td>
+                            {squadron.member_count}
+                            {squadron.mlimit === null ? '' : `/${squadron.mlimit}`}
+                          </td>
+                          <td>{formatDecimal(squadron.rating)}</td>
+                          <td>
+                            {squadron.activity}
+                            <div class="small text-muted">current {squadron.activity_current}</div>
+                          </td>
+                          <td>{squadron.leaderboard_pos ?? 'n/a'}</td>
+                          <td>
+                            {squadron.battles} / {squadron.wins}
+                          </td>
+                          <td>{squadron.season_id ?? 'n/a'}</td>
+                          <td>
+                            <span
+                              class={`badge ${squadron.source === 'thunderapi' ? 'text-bg-primary' : 'text-bg-warning'}`}
+                            >
+                              {squadron.source}
+                            </span>
+                          </td>
+                          <td class="small">{formatTimestamp(squadron.fetched_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Members ({props.state.data.members.length})</h2>
+              {props.state.data.members.length === 0 ? (
+                <p class="text-muted mb-0">No members recorded yet.</p>
+              ) : (
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Squadron</th>
+                        <th scope="col">UID</th>
+                        <th scope="col">Nickname</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Joined at</th>
+                        <th scope="col">Personal rating</th>
+                        <th scope="col">Activity</th>
+                        <th scope="col">Current</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.state.data.members.map((member) => {
+                        const squadron = squadronsByCode.get(member.squadron_id)
+                        return (
+                          <tr>
+                            <td>{squadron?.code ?? member.squadron_id}</td>
+                            <td>
+                              <code>{member.uid ?? member.member_key}</code>
+                            </td>
+                            <td>{member.nickname}</td>
+                            <td>{member.role ?? member.rank ?? 'n/a'}</td>
+                            <td class="small">{formatTimestamp(member.joined_at)}</td>
+                            <td>{formatDecimal(member.personal_rating)}</td>
+                            <td>{member.activity}</td>
+                            <td>{member.activity_current}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body">
+              <h2 class="h5 card-title">Recent status events</h2>
+              {props.state.data.events.length === 0 ? (
+                <p class="text-muted mb-0">No status events recorded yet.</p>
+              ) : (
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Detected</th>
+                        <th scope="col">Squadron</th>
+                        <th scope="col">Event</th>
+                        <th scope="col">Member</th>
+                        <th scope="col">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.state.data.events.map((event) => (
+                        <tr>
+                          <td>{event.id}</td>
+                          <td class="small">{formatTimestamp(event.detected_at)}</td>
+                          <td>
+                            {squadronsByCode.get(event.squadron_id)?.code ?? event.squadron_id}
+                          </td>
+                          <td>
+                            <code>{event.event_type}</code>
+                          </td>
+                          <td>
+                            {event.nickname ?? 'n/a'}
+                            {event.uid === null ? null : (
+                              <span class="small text-muted"> ({event.uid})</span>
+                            )}
+                          </td>
+                          <td class="small text-break">
+                            <code>{event.details_json}</code>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </Layout>
+  )
+}
+
+export const SqbPage: FC<{ state: SourceResult<SqbSnapshot> }> = (props) => {
+  return (
+    <Layout title="SQB battle tracker" active="sqb">
+      <div class="mb-3">
+        <h1 class="h3 mb-1">SQB battle tracker</h1>
+        <p class="text-muted mb-0">
+          Reconciled 7BOW squadron-battles events, per-battle placeholder records, member rating
+          changes, and pending opponent transactions.
+        </p>
+      </div>
+
+      {props.state.status === 'missing' ? (
+        <MissingSource
+          message="The SQB database has not been generated yet."
+          location="tools/sqb-parser"
+          commands={['bun run poll', 'bun run monitor']}
+        />
+      ) : props.state.status === 'error' ? (
+        <ErrorAlert message={props.state.message} />
+      ) : (
+        <SqbContent data={props.state.data} />
+      )}
+    </Layout>
+  )
+}
+
+const SqbContent: FC<{ data: SqbSnapshot }> = (props) => {
+  const data = props.data
+  const membersByEvent = new Map<number, typeof data.eventMembers>()
+  for (const member of data.eventMembers) {
+    const list = membersByEvent.get(member.event_id) ?? []
+    list.push(member)
+    membersByEvent.set(member.event_id, list)
+  }
+  const transactionsByEvent = new Map<number, typeof data.eventTransactions>()
+  for (const transaction of data.eventTransactions) {
+    const list = transactionsByEvent.get(transaction.event_id) ?? []
+    list.push(transaction)
+    transactionsByEvent.set(transaction.event_id, list)
+  }
+
+  return (
+    <div>
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="h5 card-title">Latest state</h2>
+          {data.latestPoll === null ? (
+            <p class="text-muted mb-0">No polls recorded yet.</p>
+          ) : (
+            <p class="mb-2">
+              <span
+                class={`badge ${data.latestPoll.ok === 1 ? 'text-bg-success' : 'text-bg-danger'}`}
+              >
+                {data.latestPoll.ok === 1 ? 'ok' : 'FAILED'}
+              </span>{' '}
+              <span class="badge text-bg-secondary">poll #{data.latestPoll.id}</span>{' '}
+              {data.latestPoll.source === null ? null : (
+                <span class="badge text-bg-primary">source {data.latestPoll.source}</span>
+              )}{' '}
+              <span class="badge text-bg-secondary">events {data.totalEvents}</span>{' '}
+              <span class="badge text-bg-secondary">battles {data.totalBattles}</span>{' '}
+              <span class="badge text-bg-warning">
+                pending tx {data.pendingTransactionCount}
+              </span>
+            </p>
+          )}
+          <div class="row g-3 small">
+            <div class="col-md-3">
+              <strong>7BOW clan state</strong>
+              <div>
+                {data.clanState === null
+                  ? 'missing'
+                  : `rating ${formatDecimal(data.clanState.rating)} (${data.clanState.source})`}
+              </div>
+              {data.clanState === null ? null : (
+                <div class="text-muted">{formatTimestamp(data.clanState.last_seen_at)}</div>
+              )}
+            </div>
+            <div class="col-md-3">
+              <strong>7BOW leaderboard</strong>
+              <div>
+                {data.target === null
+                  ? 'missing'
+                  : `pos ${data.target.pos}, rating ${formatDecimal(data.target.rating)}`}
+              </div>
+              {data.target === null ? null : (
+                <div class="text-muted">
+                  {data.target.battles} battles, {data.target.wins} wins, {data.memberCount} members
+                </div>
+              )}
+            </div>
+            <div class="col-md-3">
+              <strong>Pending observations</strong>
+              <div>
+                clan {data.pendingClanObservations}, leaderboard{' '}
+                {data.pendingLeaderboardObservations}
+              </div>
+              {data.latestPoll === null ? null : (
+                <div class="text-muted">{formatTimestamp(data.latestPoll.finished_at)}</div>
+              )}
+            </div>
+            <div class="col-md-3">
+              <strong>Player submissions</strong>
+              <div>
+                sessions {data.sessionSubmissionCount}, point changes {data.pointChangeCount}
+              </div>
+              <div class="text-muted">read-only stub; no auth/write yet</div>
+            </div>
+          </div>
+          {data.latestPoll?.error === null || data.latestPoll === null ? null : (
+            <p class="mb-0 mt-2 small text-danger">{data.latestPoll.error}</p>
+          )}
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="h5 card-title">Recent events ({data.events.length})</h2>
+          {data.events.length === 0 ? (
+            <p class="text-muted mb-0">No SQB events recorded yet.</p>
+          ) : (
+            data.events.map((event) => {
+              const members = membersByEvent.get(event.id) ?? []
+              const transactions = transactionsByEvent.get(event.id) ?? []
+              return (
+                <div class="border rounded p-3 mb-3 bg-light" key={event.id}>
+                  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <strong>Event #{event.id}</strong>
+                    <span class="badge text-bg-primary">{event.event_type}</span>
+                    <span class="badge text-bg-secondary">source {event.source}</span>
+                    <span class="badge text-bg-secondary">{event.provenance}</span>
+                    <span class="badge text-bg-secondary">{event.confidence}</span>
+                    <span class="small text-muted">{formatTimestamp(event.detected_at)}</span>
+                  </div>
+                  <p class="mb-2 small">
+                    Rating {formatDecimal(event.rating_before)} &rarr;{' '}
+                    {formatDecimal(event.rating_after)} ({formatSignedDecimal(event.rating_delta)});
+                    battles {formatSignedInteger(event.battles_delta)}, wins{' '}
+                    {formatSignedInteger(event.wins_delta)}, losses{' '}
+                    {formatSignedInteger(event.losses_delta)}; pos{' '}
+                    {event.leaderboard_pos_before ?? 'n/a'} &rarr;{' '}
+                    {event.leaderboard_pos_after ?? 'n/a'}
+                  </p>
+                  {members.length === 0 ? null : (
+                    <div class="table-responsive mb-2">
+                      <table class={tableClass}>
+                        <thead>
+                          <tr>
+                            <th scope="col">Member</th>
+                            <th scope="col">Rating</th>
+                            <th scope="col">Delta</th>
+                            <th scope="col">Flags</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {members.map((member) => {
+                            const flags: string[] = []
+                            if (member.participated === 1) flags.push('participated')
+                            if (member.is_roster_join === 1) flags.push('joined')
+                            if (member.is_roster_leave === 1) flags.push('left')
+                            if (member.role_changed === 1) flags.push('role')
+                            if (member.joined_at_changed === 1) flags.push('joined date')
+                            return (
+                              <tr>
+                                <td>{member.username}</td>
+                                <td>
+                                  {formatDecimal(member.rating_before)} &rarr;{' '}
+                                  {formatDecimal(member.rating_after)}
+                                </td>
+                                <td>{formatSignedDecimal(member.rating_delta)}</td>
+                                <td>{flags.length === 0 ? 'n/a' : flags.join(', ')}</td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {transactions.length === 0 ? null : (
+                    <ul class="small mb-0">
+                      {transactions.map((transaction) => (
+                        <li>
+                          <code>{transaction.transaction_id}</code>{' '}
+                          {transaction.opponent_name === null ? (
+                            <span class="text-muted">
+                              pending
+                              {transaction.resolution_note === null
+                                ? ''
+                                : ` (${transaction.resolution_note})`}
+                            </span>
+                          ) : (
+                            <span>
+                              [{transaction.opponent_tag ?? ''}] {transaction.opponent_name} via{' '}
+                              {transaction.resolution_method ?? 'unknown'}
+                              {transaction.opponent_rating_delta === null
+                                ? ''
+                                : ` (${formatSignedDecimal(transaction.opponent_rating_delta)})`}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="h5 card-title">Per-battle placeholders ({data.battles.length})</h2>
+          <p class="small text-muted">
+            One row per detected battle. Batched windows leave result, per-battle rating delta, and
+            opponent unknown rather than inventing splits.
+          </p>
+          {data.battles.length === 0 ? (
+            <p class="text-muted mb-0">No per-battle placeholder records yet.</p>
+          ) : (
+            <div class="table-responsive">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <th scope="col">Battle</th>
+                    <th scope="col">Event</th>
+                    <th scope="col">Index</th>
+                    <th scope="col">Detected</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Rating delta</th>
+                    <th scope="col">Opponent</th>
+                    <th scope="col">Provenance / confidence</th>
+                    <th scope="col">Replay / submission</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.battles.map((battle) => (
+                    <tr>
+                      <td>{battle.id}</td>
+                      <td>#{battle.event_id}</td>
+                      <td>{battle.battle_index}</td>
+                      <td class="small">{formatTimestamp(battle.detected_at)}</td>
+                      <td>{battle.result ?? 'unknown'}</td>
+                      <td>
+                        {battle.rating_delta === null
+                          ? 'unknown'
+                          : formatSignedDecimal(battle.rating_delta)}
+                      </td>
+                      <td>
+                        {battle.opponent_name === null
+                          ? 'unknown'
+                          : `[${battle.opponent_tag ?? ''}] ${battle.opponent_name}`}
+                      </td>
+                      <td class="small">
+                        {battle.source} / {battle.provenance} / {battle.confidence}
+                      </td>
+                      <td class="small">
+                        {battle.replay_session_id ?? 'n/a'}
+                        {battle.submission_status === null
+                          ? ''
+                          : ` (${battle.submission_status})`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="h5 card-title">
+            Pending opponent transactions ({data.pendingTransactionCount})
+          </h2>
+          {data.pendingTransactions.length === 0 ? (
+            <p class="text-muted mb-0">No pending opponent transactions.</p>
+          ) : (
+            <div class="table-responsive">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <th scope="col">Scope</th>
+                    <th scope="col">Event / observation</th>
+                    <th scope="col">Transaction ID</th>
+                    <th scope="col">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.pendingTransactions.map((transaction) => (
+                    <tr>
+                      <td>
+                        <code>{transaction.scope}</code>
+                      </td>
+                      <td>
+                        {transaction.event_id !== null
+                          ? `event #${transaction.event_id}`
+                          : `observation #${transaction.observation_id ?? 'n/a'}`}
+                      </td>
+                      <td>
+                        <code>{transaction.transaction_id}</code>
+                      </td>
+                      <td>{transaction.resolution_note ?? 'n/a'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <h2 class="h5 card-title">Player submissions (stub)</h2>
+          <div class="alert alert-warning small mb-2">
+            Read-only view. Discord auth, write endpoints, and validation are not implemented yet.
+            Planned session-ID and point-change fields are documented by running{' '}
+            <code>bun run panel-stub</code> in <code>tools/sqb-parser</code>.
+          </div>
+          {data.sessionSubmissions.length === 0 ? (
+            <p class="text-muted mb-0">No session submissions recorded.</p>
+          ) : (
+            <div class="table-responsive">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Submitted</th>
+                    <th scope="col">Submitter</th>
+                    <th scope="col">Replay session ID</th>
+                    <th scope="col">Map</th>
+                    <th scope="col">Opponent</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Validation</th>
+                    <th scope="col">Matched</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.sessionSubmissions.map((submission) => (
+                    <tr>
+                      <td>{submission.id}</td>
+                      <td class="small">{formatTimestamp(submission.submitted_at)}</td>
+                      <td>
+                        <code>{submission.submitter_discord_id}</code>
+                      </td>
+                      <td>
+                        <code>{submission.replay_session_id}</code>
+                      </td>
+                      <td>{submission.map ?? 'n/a'}</td>
+                      <td>{submission.opponent ?? 'n/a'}</td>
+                      <td>{submission.result ?? 'n/a'}</td>
+                      <td>
+                        <code>{submission.validation_status}</code>
+                      </td>
+                      <td class="small">
+                        {submission.matched_event_id === null
+                          ? 'unmatched'
+                          : `event #${submission.matched_event_id}`}
+                        {submission.matched_battle_id === null
+                          ? ''
+                          : ` / battle #${submission.matched_battle_id}`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

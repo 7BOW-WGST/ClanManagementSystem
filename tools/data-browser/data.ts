@@ -7,6 +7,8 @@ export interface DataPaths {
   discordRosterPath: string
   discordEventCachePath: string
   warthunderAccountsPath: string
+  warthunderStatusDbPath: string
+  sqbDbPath: string
 }
 
 const toolDir = import.meta.dir
@@ -16,6 +18,11 @@ export const defaultDataPaths: DataPaths = {
   discordRosterPath: resolve(toolDir, '../discord-parser/output/discord-members.json'),
   discordEventCachePath: resolve(toolDir, '../discord-parser/cache/discord.sqlite'),
   warthunderAccountsPath: resolve(toolDir, '../warthunder-parser/output/warthunder-accounts.json'),
+  warthunderStatusDbPath: resolve(
+    toolDir,
+    '../warthunder-status-parser/output/warthunder-status.sqlite',
+  ),
+  sqbDbPath: resolve(toolDir, '../sqb-parser/output/sqb.sqlite'),
 }
 
 export type SourceResult<T> =
@@ -1154,4 +1161,509 @@ export function countDiscordMessages(
     counts[message.classification] += 1
   }
   return counts
+}
+
+// ---- War Thunder status harvester ----
+
+export interface WarthunderStatusPoll {
+  id: number
+  started_at: string
+  finished_at: string
+  ok: number
+  error: string | null
+  squadrons_ok: number
+  events_recorded: number
+}
+
+export interface WarthunderStatusSquadron {
+  squadron_id: string
+  code: string
+  name: string
+  tag: string
+  status: string | null
+  member_count: number
+  mlimit: number | null
+  rating: number
+  activity: number
+  activity_current: number
+  leaderboard_pos: number | null
+  battles: number
+  wins: number
+  akills: number
+  gkills: number
+  deaths: number
+  ftime: number
+  season_id: number | null
+  source: string
+  fetched_at: string
+  last_poll_id: number | null
+}
+
+export interface WarthunderStatusMember {
+  squadron_id: string
+  member_key: string
+  uid: string | null
+  nickname: string
+  rank: number | null
+  role: string | null
+  joined_at: string | null
+  personal_rating: number
+  activity: number
+  activity_current: number
+  activity_total: number
+  first_seen_at: string
+  last_seen_at: string
+}
+
+export interface WarthunderStatusEvent {
+  id: number
+  detected_at: string
+  squadron_id: string
+  event_type: string
+  member_key: string | null
+  uid: string | null
+  nickname: string | null
+  details_json: string
+}
+
+export interface WarthunderStatusSnapshot {
+  latestPoll: WarthunderStatusPoll | null
+  squadrons: WarthunderStatusSquadron[]
+  members: WarthunderStatusMember[]
+  events: WarthunderStatusEvent[]
+}
+
+export function loadWarthunderStatus(
+  paths: DataPaths,
+): SourceResult<WarthunderStatusSnapshot> {
+  return withSqliteDb(paths.warthunderStatusDbPath, 'War Thunder status database', (db) => {
+    const latestPoll =
+      db
+        .query<WarthunderStatusPoll, []>('SELECT * FROM poll_runs ORDER BY id DESC LIMIT 1')
+        .get() ?? null
+    const squadrons = db
+      .query<WarthunderStatusSquadron, []>(
+        `SELECT squadron_id, code, name, tag, status, member_count, mlimit,
+                rating, activity, activity_current, leaderboard_pos,
+                battles, wins, akills, gkills, deaths, ftime,
+                season_id, source, fetched_at, last_poll_id
+         FROM squadron_state
+         ORDER BY code ASC, squadron_id ASC`,
+      )
+      .all()
+    const members = db
+      .query<WarthunderStatusMember, []>(
+        `SELECT squadron_id, member_key, uid, nickname, rank, role, joined_at,
+                personal_rating, activity, activity_current, activity_total,
+                first_seen_at, last_seen_at
+         FROM member_state
+         ORDER BY squadron_id ASC, nickname COLLATE NOCASE ASC, member_key ASC`,
+      )
+      .all()
+    const events = db
+      .query<WarthunderStatusEvent, [number]>(
+        `SELECT id, detected_at, squadron_id, event_type, member_key, uid, nickname, details_json
+         FROM status_events
+         ORDER BY id DESC
+         LIMIT ?`,
+      )
+      .all(50)
+    return { latestPoll, squadrons, members, events }
+  })
+}
+
+// ---- SQB parser ----
+
+export interface SqbPoll {
+  id: number
+  started_at: string
+  finished_at: string
+  ok: number
+  error: string | null
+  clan_rating: number | null
+  leaderboard_pos: number | null
+  pages_fetched: number
+  events_recorded: number
+  pending_transactions: number
+  source: string | null
+}
+
+export interface SqbClanState {
+  clan_id: string
+  rating: number
+  source: string
+  last_seen_at: string
+}
+
+export interface SqbLeaderboardTarget {
+  clan_id: string
+  pos: number
+  name: string
+  tag: string
+  members_cnt: number
+  rating: number
+  battles: number
+  wins: number
+  akills: number
+  gkills: number
+  deaths: number
+  ftime: number
+  last_seen_at: string
+}
+
+export interface SqbEventSummary {
+  id: number
+  detected_at: string
+  previous_snapshot_at: string | null
+  event_type: string
+  battles_delta: number
+  wins_delta: number
+  losses_delta: number
+  rating_before: number | null
+  rating_after: number | null
+  rating_delta: number | null
+  leaderboard_pos_before: number | null
+  leaderboard_pos_after: number | null
+  new_transaction_count: number
+  matched_opponent_count: number
+  clan_observation_count: number
+  leaderboard_observation_count: number
+  provenance: string
+  source: string
+  confidence: string
+}
+
+export interface SqbEventMemberChange {
+  event_id: number
+  detected_at: string
+  username: string
+  rating_before: number | null
+  rating_after: number | null
+  rating_delta: number | null
+  is_roster_join: number
+  is_roster_leave: number
+  is_rating_change: number
+  role_before: string | null
+  role_after: string | null
+  role_changed: number
+  joined_at_before: string | null
+  joined_at_after: string | null
+  joined_at_changed: number
+  participated: number
+}
+
+export interface SqbEventTransactionRow {
+  event_id: number
+  transaction_id: string
+  resolution_status: string
+  resolution_method: string | null
+  resolution_note: string | null
+  opponent_clan_id: string | null
+  opponent_name: string | null
+  opponent_tag: string | null
+  opponent_rating_before: number | null
+  opponent_rating_after: number | null
+  opponent_rating_delta: number | null
+  opponent_battles_delta: number | null
+  opponent_wins_delta: number | null
+  resolved_at: string | null
+}
+
+export interface SqbBattlePlaceholder {
+  id: number
+  event_id: number
+  battle_index: number
+  detected_at: string
+  observed_from: string | null
+  observed_to: string
+  source: string
+  provenance: string
+  confidence: string
+  result: string | null
+  rating_before: number | null
+  rating_after: number | null
+  rating_delta: number | null
+  opponent_clan_id: string | null
+  opponent_name: string | null
+  opponent_tag: string | null
+  opponent_resolution: string | null
+  replay_session_id: string | null
+  submission_status: string | null
+}
+
+export interface SqbPendingTransaction {
+  scope: 'event' | 'leaderboard_observation'
+  transaction_id: string
+  event_id: number | null
+  observation_id: number | null
+  resolution_note: string | null
+}
+
+export interface SqbSessionSubmission {
+  id: number
+  submitted_at: string
+  submitter_discord_id: string
+  replay_session_id: string
+  map: string | null
+  opponent: string | null
+  result: string | null
+  validation_status: string
+  validation_note: string | null
+  matched_event_id: number | null
+  matched_battle_id: number | null
+}
+
+export interface SqbSnapshot {
+  latestPoll: SqbPoll | null
+  clanState: SqbClanState | null
+  target: SqbLeaderboardTarget | null
+  memberCount: number
+  totalEvents: number
+  totalBattles: number
+  events: SqbEventSummary[]
+  eventMembers: SqbEventMemberChange[]
+  eventTransactions: SqbEventTransactionRow[]
+  battles: SqbBattlePlaceholder[]
+  pendingTransactions: SqbPendingTransaction[]
+  pendingClanObservations: number
+  pendingLeaderboardObservations: number
+  pendingTransactionCount: number
+  sessionSubmissions: SqbSessionSubmission[]
+  sessionSubmissionCount: number
+  pointChangeCount: number
+}
+
+function tableExists(db: Database, table: string): boolean {
+  const row = db
+    .query<{ name: string }, [string]>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+    )
+    .get(table)
+  return row !== undefined && row !== null
+}
+
+function columnExists(db: Database, table: string, column: string): boolean {
+  const rows = db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all()
+  return rows.some((row) => row.name === column)
+}
+
+function countRows(db: Database, sql: string): number {
+  const row = db.query<{ count: number }, []>(sql).get()
+  return row?.count ?? 0
+}
+
+export function loadSqbSnapshot(paths: DataPaths): SourceResult<SqbSnapshot> {
+  return withSqliteDb(paths.sqbDbPath, 'SQB database', (db) => {
+    const pollHasSource = columnExists(db, 'poll_runs', 'source')
+    const latestPoll =
+      db
+        .query<SqbPoll, []>(
+          `SELECT id, started_at, finished_at, ok, error, clan_rating, leaderboard_pos,
+                  pages_fetched, events_recorded, pending_transactions,
+                  ${pollHasSource ? 'source' : 'NULL AS source'}
+           FROM poll_runs
+           ORDER BY id DESC
+           LIMIT 1`,
+        )
+        .get() ?? null
+
+    const clanHasSource = columnExists(db, 'clan_page_state', 'source')
+    const clanState =
+      db
+        .query<SqbClanState, [string]>(
+          `SELECT clan_id, rating, ${clanHasSource ? 'source' : "'public' AS source"}, last_seen_at
+           FROM clan_page_state
+           WHERE clan_id = ?`,
+        )
+        .get('1039903') ?? null
+
+    const target =
+      db
+        .query<SqbLeaderboardTarget, [string]>(
+          `SELECT clan_id, pos, name, tag, members_cnt, rating, battles, wins,
+                  akills, gkills, deaths, ftime, last_seen_at
+           FROM leaderboard_clans
+           WHERE clan_id = ?`,
+        )
+        .get('1039903') ?? null
+
+    const hasProvenance = columnExists(db, 'sqb_events', 'provenance')
+    const hasEventSource = columnExists(db, 'sqb_events', 'source')
+    const hasConfidence = columnExists(db, 'sqb_events', 'confidence')
+    const events = db
+      .query<SqbEventSummary, [number]>(
+        `SELECT id, detected_at, previous_snapshot_at, event_type,
+                battles_delta, wins_delta, losses_delta,
+                rating_before, rating_after, rating_delta,
+                leaderboard_pos_before, leaderboard_pos_after,
+                new_transaction_count, matched_opponent_count,
+                clan_observation_count, leaderboard_observation_count,
+                ${hasProvenance ? 'provenance' : "'observed_window' AS provenance"},
+                ${hasEventSource ? 'source' : "'public' AS source"},
+                ${hasConfidence ? 'confidence' : "'partial' AS confidence"}
+         FROM sqb_events
+         ORDER BY id DESC
+         LIMIT ?`,
+      )
+      .all(20)
+
+    const eventIds = events.map((event) => event.id)
+    const eventMembers: SqbEventMemberChange[] =
+      eventIds.length === 0
+        ? []
+        : db
+            .query<SqbEventMemberChange, number[]>(
+              `SELECT m.event_id, e.detected_at, m.username,
+                      m.rating_before, m.rating_after, m.rating_delta,
+                      m.is_roster_join, m.is_roster_leave, m.is_rating_change,
+                      m.role_before, m.role_after, m.role_changed,
+                      m.joined_at_before, m.joined_at_after, m.joined_at_changed,
+                      m.participated
+               FROM sqb_event_members m
+               JOIN sqb_events e ON e.id = m.event_id
+               WHERE m.event_id IN (${eventIds.map(() => '?').join(',')})
+               ORDER BY m.event_id DESC, m.username ASC`,
+            )
+            .all(...eventIds)
+    const eventTransactions: SqbEventTransactionRow[] =
+      eventIds.length === 0
+        ? []
+        : db
+            .query<SqbEventTransactionRow, number[]>(
+              `SELECT event_id, transaction_id, resolution_status, resolution_method,
+                      resolution_note, opponent_clan_id, opponent_name, opponent_tag,
+                      opponent_rating_before, opponent_rating_after, opponent_rating_delta,
+                      opponent_battles_delta, opponent_wins_delta, resolved_at
+               FROM sqb_event_transactions
+               WHERE event_id IN (${eventIds.map(() => '?').join(',')})
+               ORDER BY event_id DESC, id ASC`,
+            )
+            .all(...eventIds)
+
+    const battles: SqbBattlePlaceholder[] = tableExists(db, 'sqb_battles')
+      ? db
+          .query<SqbBattlePlaceholder, [number]>(
+            `SELECT id, event_id, battle_index, detected_at, observed_from, observed_to,
+                    source, provenance, confidence, result,
+                    rating_before, rating_after, rating_delta,
+                    opponent_clan_id, opponent_name, opponent_tag, opponent_resolution,
+                    replay_session_id, submission_status
+             FROM sqb_battles
+             ORDER BY id DESC
+             LIMIT ?`,
+          )
+          .all(100)
+      : []
+
+    const eventPending = db
+      .query<
+        {
+          transaction_id: string
+          event_id: number
+          resolution_note: string | null
+        },
+        [number]
+      >(
+        `SELECT transaction_id, event_id, resolution_note
+         FROM sqb_event_transactions
+         WHERE resolution_status = 'pending'
+         ORDER BY id DESC
+         LIMIT ?`,
+      )
+      .all(100)
+    const observationPending = db
+      .query<
+        {
+          transaction_id: string
+          observation_id: number
+          resolution_note: string | null
+        },
+        [number]
+      >(
+        `SELECT t.transaction_id, t.observation_id, t.resolution_note
+         FROM leaderboard_observation_transactions t
+         JOIN leaderboard_observations o ON o.id = t.observation_id
+         WHERE o.status = 'pending' AND t.resolution_status = 'pending'
+         ORDER BY t.id DESC
+         LIMIT ?`,
+      )
+      .all(100)
+    const pendingTransactions: SqbPendingTransaction[] = [
+      ...eventPending.map((row): SqbPendingTransaction => ({
+        scope: 'event',
+        transaction_id: row.transaction_id,
+        event_id: row.event_id,
+        observation_id: null,
+        resolution_note: row.resolution_note,
+      })),
+      ...observationPending.map((row): SqbPendingTransaction => ({
+        scope: 'leaderboard_observation',
+        transaction_id: row.transaction_id,
+        event_id: null,
+        observation_id: row.observation_id,
+        resolution_note: row.resolution_note,
+      })),
+    ]
+
+    const pendingTransactionCount =
+      countRows(
+        db,
+        "SELECT COUNT(*) AS count FROM sqb_event_transactions WHERE resolution_status = 'pending'",
+      ) +
+      countRows(
+        db,
+        `SELECT COUNT(*) AS count
+         FROM leaderboard_observation_transactions t
+         JOIN leaderboard_observations o ON o.id = t.observation_id
+         WHERE o.status = 'pending' AND t.resolution_status = 'pending'`,
+      )
+
+    const hasSubmissions = tableExists(db, 'session_submissions')
+    const sessionSubmissions: SqbSessionSubmission[] = hasSubmissions
+      ? db
+          .query<SqbSessionSubmission, [number]>(
+            `SELECT id, submitted_at, submitter_discord_id, replay_session_id,
+                    map, opponent, result, validation_status, validation_note,
+                    matched_event_id, matched_battle_id
+             FROM session_submissions
+             ORDER BY id DESC
+             LIMIT ?`,
+          )
+          .all(20)
+      : []
+    const sessionSubmissionCount = hasSubmissions
+      ? countRows(db, 'SELECT COUNT(*) AS count FROM session_submissions')
+      : 0
+    const pointChangeCount = tableExists(db, 'point_change_submissions')
+      ? countRows(db, 'SELECT COUNT(*) AS count FROM point_change_submissions')
+      : 0
+
+    return {
+      latestPoll,
+      clanState,
+      target,
+      memberCount: countRows(db, 'SELECT COUNT(*) AS count FROM member_state'),
+      totalEvents: countRows(db, 'SELECT COUNT(*) AS count FROM sqb_events'),
+      totalBattles: tableExists(db, 'sqb_battles')
+        ? countRows(db, 'SELECT COUNT(*) AS count FROM sqb_battles')
+        : 0,
+      events,
+      eventMembers,
+      eventTransactions,
+      battles,
+      pendingTransactions,
+      pendingClanObservations: countRows(
+        db,
+        "SELECT COUNT(*) AS count FROM clan_observations WHERE status = 'pending'",
+      ),
+      pendingLeaderboardObservations: countRows(
+        db,
+        "SELECT COUNT(*) AS count FROM leaderboard_observations WHERE status = 'pending'",
+      ),
+      pendingTransactionCount,
+      sessionSubmissions,
+      sessionSubmissionCount,
+      pointChangeCount,
+    }
+  })
 }

@@ -8,9 +8,11 @@ import {
   loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
+  loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
   loadWarthunderSnapshot,
+  loadWarthunderStatus,
   resolveMemberJoinedAt,
   type DataPaths,
   type SourceResult,
@@ -21,7 +23,9 @@ import {
   writeDiscordEventCache,
   writeDiscordJson,
   writeMemberDb,
+  writeSqbDb,
   writeWarthunderJson,
+  writeWarthunderStatusDb,
 } from './fixtures'
 
 const tempDirs: string[] = []
@@ -363,6 +367,49 @@ describe('missing and invalid sources', () => {
   })
 })
 
+describe('loading War Thunder status and SQB databases', () => {
+  test('loads status snapshots, members, and events', () => {
+    const paths = tempPaths()
+    writeWarthunderStatusDb(paths.warthunderStatusDbPath)
+
+    const status = expectOk(loadWarthunderStatus(paths))
+    expect(status.latestPoll?.id).toBe(1)
+    expect(status.latestPoll?.ok).toBe(1)
+    expect(status.squadrons).toHaveLength(1)
+    expect(status.squadrons[0]?.rating).toBe(30707.5)
+    expect(status.squadrons[0]?.source).toBe('thunderapi')
+    expect(status.members[0]?.nickname).toBe('WOJTEK885')
+    expect(status.members[0]?.personal_rating).toBe(1531.4836)
+    expect(status.events[0]?.event_type).toBe('rating_changed')
+
+    expect(loadWarthunderStatus(paths).status).toBe('ok')
+    const missing = tempPaths()
+    expect(loadWarthunderStatus(missing).status).toBe('missing')
+  })
+
+  test('loads SQB events, battles, pending transactions, and missing defaults', () => {
+    const paths = tempPaths()
+    writeSqbDb(paths.sqbDbPath)
+
+    const sqb = expectOk(loadSqbSnapshot(paths))
+    expect(sqb.latestPoll?.source).toBe('thunderapi')
+    expect(sqb.clanState?.source).toBe('thunderapi')
+    expect(sqb.target?.rating).toBe(990)
+    expect(sqb.events[0]?.confidence).toBe('single_battle')
+    expect(sqb.eventMembers[0]?.rating_delta).toBe(11.55)
+    expect(sqb.eventTransactions[0]?.transaction_id).toBe('9007199254740993')
+    expect(sqb.battles[0]?.result).toBe('win')
+    expect(sqb.battles[0]?.rating_delta).toBe(-10)
+    expect(sqb.pendingTransactionCount).toBe(1)
+    expect(sqb.pendingTransactions[0]?.scope).toBe('event')
+    expect(sqb.sessionSubmissionCount).toBe(0)
+    expect(sqb.pointChangeCount).toBe(0)
+
+    const missing = tempPaths()
+    expect(loadSqbSnapshot(missing).status).toBe('missing')
+  })
+})
+
 describe('default data paths', () => {
   test('point at the sibling harvest tool outputs', async () => {
     const { defaultDataPaths } = await import('./data')
@@ -377,6 +424,12 @@ describe('default data paths', () => {
     )
     expect(defaultDataPaths.warthunderAccountsPath.replaceAll('\\', '/')).toEndWith(
       '/tools/warthunder-parser/output/warthunder-accounts.json',
+    )
+    expect(defaultDataPaths.warthunderStatusDbPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/warthunder-status-parser/output/warthunder-status.sqlite',
+    )
+    expect(defaultDataPaths.sqbDbPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/sqb-parser/output/sqb.sqlite',
     )
   })
 })

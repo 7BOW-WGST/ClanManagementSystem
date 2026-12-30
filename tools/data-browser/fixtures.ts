@@ -13,6 +13,8 @@ export function createTempPaths(): { dir: string; paths: DataPaths } {
       discordRosterPath: join(dir, 'discord-members.json'),
       discordEventCachePath: join(dir, 'discord.sqlite'),
       warthunderAccountsPath: join(dir, 'warthunder-accounts.json'),
+      warthunderStatusDbPath: join(dir, 'warthunder-status.sqlite'),
+      sqbDbPath: join(dir, 'sqb.sqlite'),
     },
   }
 }
@@ -594,6 +596,449 @@ export function writeWarthunderJson(path: string): void {
       },
     ],
   })
+}
+
+export function writeWarthunderStatusDb(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true })
+  try {
+    db.exec(`
+      CREATE TABLE poll_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        error TEXT,
+        squadrons_ok INTEGER NOT NULL DEFAULT 0,
+        events_recorded INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE squadron_state (
+        squadron_id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        status TEXT,
+        member_count INTEGER NOT NULL,
+        mlimit INTEGER,
+        rating REAL NOT NULL,
+        activity INTEGER NOT NULL,
+        activity_current INTEGER NOT NULL,
+        leaderboard_pos INTEGER,
+        battles INTEGER NOT NULL,
+        wins INTEGER NOT NULL,
+        akills INTEGER NOT NULL,
+        gkills INTEGER NOT NULL,
+        deaths INTEGER NOT NULL,
+        ftime INTEGER NOT NULL,
+        season_id INTEGER,
+        source TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        last_poll_id INTEGER
+      );
+      CREATE TABLE member_state (
+        squadron_id TEXT NOT NULL,
+        member_key TEXT NOT NULL,
+        uid TEXT,
+        nickname TEXT NOT NULL,
+        rank INTEGER,
+        role TEXT,
+        joined_at TEXT,
+        personal_rating REAL NOT NULL,
+        activity INTEGER NOT NULL,
+        activity_current INTEGER NOT NULL,
+        activity_total INTEGER NOT NULL,
+        activity_history_json TEXT NOT NULL,
+        exp_activity_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        PRIMARY KEY (squadron_id, member_key)
+      );
+      CREATE TABLE status_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        detected_at TEXT NOT NULL,
+        squadron_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        member_key TEXT,
+        uid TEXT,
+        nickname TEXT,
+        details_json TEXT NOT NULL
+      );
+    `)
+    db.run(
+      `INSERT INTO poll_runs (id, started_at, finished_at, ok, error, squadrons_ok, events_recorded)
+       VALUES (1, '2026-12-30T10:00:00.000Z', '2026-12-30T10:00:02.000Z', 1, NULL, 3, 1)`,
+    )
+    db.run(
+      `INSERT INTO squadron_state (
+         squadron_id, code, name, tag, status, member_count, mlimit, rating, activity,
+         activity_current, leaderboard_pos, battles, wins, akills, gkills, deaths, ftime,
+         season_id, source, fetched_at, last_poll_id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '1039903',
+        '7BOW',
+        '7 Brygada Obrony Wybrzeza',
+        '7BOW',
+        'active',
+        126,
+        128,
+        30707.5,
+        168807,
+        360,
+        79,
+        693,
+        313,
+        1626,
+        2338,
+        4281,
+        14990,
+        63,
+        'thunderapi',
+        '2026-12-30T10:00:02.000Z',
+        1,
+      ],
+    )
+    db.run(
+      `INSERT INTO member_state (
+         squadron_id, member_key, uid, nickname, rank, role, joined_at,
+         personal_rating, activity, activity_current, activity_total,
+         activity_history_json, exp_activity_json, first_seen_at, last_seen_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '1039903',
+        '1',
+        '1',
+        'WOJTEK885',
+        1,
+        'Commander',
+        '2020-04-28T00:00:00.000Z',
+        1531.4836,
+        1580,
+        120,
+        1580,
+        '{}',
+        '{}',
+        '2026-12-30T10:00:02.000Z',
+        '2026-12-30T10:00:02.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO status_events (
+         id, detected_at, squadron_id, event_type, member_key, uid, nickname, details_json
+       ) VALUES (1, '2026-12-30T10:00:02.000Z', '1039903', 'rating_changed', '1', '1', 'WOJTEK885', ?)`,
+      [JSON.stringify({ before: 1500.1, after: 1531.4836, delta: 31.3836 })],
+    )
+  } finally {
+    db.close()
+  }
+}
+
+export function writeSqbDb(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true })
+  try {
+    db.exec(`
+      CREATE TABLE poll_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        error TEXT,
+        clan_rating REAL,
+        leaderboard_pos INTEGER,
+        pages_fetched INTEGER NOT NULL DEFAULT 0,
+        events_recorded INTEGER NOT NULL DEFAULT 0,
+        pending_transactions INTEGER NOT NULL DEFAULT 0,
+        source TEXT
+      );
+      CREATE TABLE clan_page_state (
+        clan_id TEXT PRIMARY KEY,
+        rating REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'public',
+        last_seen_at TEXT NOT NULL
+      );
+      CREATE TABLE member_state (
+        username TEXT PRIMARY KEY,
+        uid TEXT,
+        personal_clan_rating REAL NOT NULL,
+        squadron_role TEXT,
+        squadron_joined_at TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'public',
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL
+      );
+      CREATE TABLE leaderboard_clans (
+        clan_id TEXT PRIMARY KEY,
+        pos INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        members_cnt INTEGER NOT NULL,
+        rating INTEGER NOT NULL,
+        battles INTEGER NOT NULL,
+        wins INTEGER NOT NULL,
+        akills INTEGER NOT NULL,
+        gkills INTEGER NOT NULL,
+        deaths INTEGER NOT NULL,
+        ftime INTEGER NOT NULL,
+        transactions_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        last_seen_poll_id INTEGER
+      );
+      CREATE TABLE clan_observations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        observed_at TEXT NOT NULL,
+        rating_before REAL NOT NULL,
+        rating_after REAL NOT NULL,
+        rating_delta REAL NOT NULL,
+        source TEXT NOT NULL DEFAULT 'public',
+        status TEXT NOT NULL DEFAULT 'pending',
+        matched_event_id INTEGER
+      );
+      CREATE TABLE leaderboard_observations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        observed_at TEXT NOT NULL,
+        clan_id TEXT NOT NULL,
+        rating_before INTEGER NOT NULL,
+        rating_after INTEGER NOT NULL,
+        rating_delta INTEGER NOT NULL,
+        battles_delta INTEGER NOT NULL DEFAULT 0,
+        wins_delta INTEGER NOT NULL DEFAULT 0,
+        losses_delta INTEGER NOT NULL DEFAULT 0,
+        akills_delta INTEGER NOT NULL DEFAULT 0,
+        gkills_delta INTEGER NOT NULL DEFAULT 0,
+        deaths_delta INTEGER NOT NULL DEFAULT 0,
+        ftime_delta INTEGER NOT NULL DEFAULT 0,
+        pos_before INTEGER NOT NULL,
+        pos_after INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        matched_event_id INTEGER
+      );
+      CREATE TABLE leaderboard_observation_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        observation_id INTEGER NOT NULL,
+        transaction_id TEXT NOT NULL,
+        resolution_status TEXT NOT NULL,
+        resolution_method TEXT,
+        resolution_note TEXT,
+        opponent_clan_id TEXT,
+        opponent_name TEXT,
+        opponent_tag TEXT,
+        opponent_rating_before INTEGER,
+        opponent_rating_after INTEGER,
+        opponent_rating_delta INTEGER,
+        opponent_battles_delta INTEGER,
+        opponent_wins_delta INTEGER,
+        opponent_akills_delta INTEGER,
+        opponent_gkills_delta INTEGER,
+        opponent_deaths_delta INTEGER,
+        opponent_ftime_delta INTEGER,
+        resolved_at TEXT
+      );
+      CREATE TABLE sqb_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        detected_at TEXT NOT NULL,
+        previous_snapshot_at TEXT,
+        event_type TEXT NOT NULL,
+        battles_delta INTEGER NOT NULL DEFAULT 0,
+        wins_delta INTEGER NOT NULL DEFAULT 0,
+        losses_delta INTEGER NOT NULL DEFAULT 0,
+        rating_before REAL,
+        rating_after REAL,
+        rating_delta REAL,
+        akills_delta INTEGER NOT NULL DEFAULT 0,
+        gkills_delta INTEGER NOT NULL DEFAULT 0,
+        deaths_delta INTEGER NOT NULL DEFAULT 0,
+        ftime_delta INTEGER NOT NULL DEFAULT 0,
+        leaderboard_pos_before INTEGER,
+        leaderboard_pos_after INTEGER,
+        new_transaction_count INTEGER NOT NULL DEFAULT 0,
+        matched_opponent_count INTEGER NOT NULL DEFAULT 0,
+        clan_observation_count INTEGER NOT NULL DEFAULT 0,
+        leaderboard_observation_count INTEGER NOT NULL DEFAULT 0,
+        provenance TEXT NOT NULL DEFAULT 'observed_window',
+        source TEXT NOT NULL DEFAULT 'public',
+        confidence TEXT NOT NULL DEFAULT 'partial'
+      );
+      CREATE TABLE sqb_event_members (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        username TEXT NOT NULL,
+        rating_before REAL,
+        rating_after REAL,
+        rating_delta REAL,
+        is_roster_join INTEGER NOT NULL DEFAULT 0,
+        is_roster_leave INTEGER NOT NULL DEFAULT 0,
+        is_rating_change INTEGER NOT NULL DEFAULT 0,
+        role_before TEXT,
+        role_after TEXT,
+        role_changed INTEGER NOT NULL DEFAULT 0,
+        joined_at_before TEXT,
+        joined_at_after TEXT,
+        joined_at_changed INTEGER NOT NULL DEFAULT 0,
+        participated INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE sqb_event_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        transaction_id TEXT NOT NULL,
+        resolution_status TEXT NOT NULL,
+        resolution_method TEXT,
+        resolution_note TEXT,
+        opponent_clan_id TEXT,
+        opponent_name TEXT,
+        opponent_tag TEXT,
+        opponent_rating_before INTEGER,
+        opponent_rating_after INTEGER,
+        opponent_rating_delta INTEGER,
+        opponent_battles_delta INTEGER,
+        opponent_wins_delta INTEGER,
+        opponent_akills_delta INTEGER,
+        opponent_gkills_delta INTEGER,
+        opponent_deaths_delta INTEGER,
+        opponent_ftime_delta INTEGER,
+        resolved_at TEXT
+      );
+      CREATE TABLE sqb_battles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        battle_index INTEGER NOT NULL,
+        detected_at TEXT NOT NULL,
+        observed_from TEXT,
+        observed_to TEXT NOT NULL,
+        source TEXT NOT NULL,
+        provenance TEXT NOT NULL DEFAULT 'observed_window',
+        confidence TEXT NOT NULL DEFAULT 'partial',
+        result TEXT,
+        rating_before REAL,
+        rating_after REAL,
+        rating_delta REAL,
+        opponent_clan_id TEXT,
+        opponent_name TEXT,
+        opponent_tag TEXT,
+        opponent_resolution TEXT,
+        replay_session_id TEXT,
+        submission_status TEXT
+      );
+      CREATE TABLE session_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submitted_at TEXT NOT NULL,
+        submitter_discord_id TEXT NOT NULL,
+        replay_session_id TEXT NOT NULL UNIQUE,
+        map TEXT,
+        opponent TEXT,
+        result TEXT,
+        notes TEXT,
+        evidence_json TEXT NOT NULL DEFAULT '{}',
+        validation_status TEXT NOT NULL DEFAULT 'pending_validation',
+        validation_note TEXT,
+        matched_event_id INTEGER,
+        matched_battle_id INTEGER
+      );
+      CREATE TABLE point_change_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_submission_id INTEGER,
+        battle_id INTEGER,
+        submitted_at TEXT NOT NULL,
+        submitter_discord_id TEXT NOT NULL,
+        username TEXT NOT NULL,
+        uid TEXT,
+        points_delta REAL NOT NULL,
+        evidence_json TEXT NOT NULL DEFAULT '{}',
+        validation_status TEXT NOT NULL DEFAULT 'pending_validation',
+        validation_note TEXT
+      );
+    `)
+    db.run(
+      `INSERT INTO poll_runs (
+         id, started_at, finished_at, ok, error, clan_rating, leaderboard_pos,
+         pages_fetched, events_recorded, pending_transactions, source
+       ) VALUES (1, '2026-12-30T14:02:00.000Z', '2026-12-30T14:02:03.000Z', 1, NULL,
+         990, 78, 2, 1, 1, 'thunderapi')`,
+    )
+    db.run(
+      `INSERT INTO clan_page_state (clan_id, rating, source, last_seen_at)
+       VALUES ('1039903', 990, 'thunderapi', '2026-12-30T14:02:03.000Z')`,
+    )
+    db.run(
+      `INSERT INTO leaderboard_clans (
+         clan_id, pos, name, tag, members_cnt, rating, battles, wins, akills, gkills,
+         deaths, ftime, transactions_json, first_seen_at, last_seen_at, last_seen_poll_id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '1039903',
+        78,
+        '7 Brygada Obrony Wybrzeza',
+        '7BOW',
+        126,
+        990,
+        11,
+        6,
+        0,
+        0,
+        0,
+        0,
+        '[]',
+        '2026-12-30T14:02:03.000Z',
+        '2026-12-30T14:02:03.000Z',
+        1,
+      ],
+    )
+    db.run(
+      `INSERT INTO member_state (
+         username, uid, personal_clan_rating, squadron_role, squadron_joined_at,
+         source, first_seen_at, last_seen_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        'Alice',
+        '1',
+        1012.25,
+        'Private',
+        '2025-05-07T00:00:00.000Z',
+        'thunderapi',
+        '2026-12-30T14:00:00.000Z',
+        '2026-12-30T14:02:03.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO sqb_events (
+         id, detected_at, previous_snapshot_at, event_type,
+         battles_delta, wins_delta, losses_delta,
+         rating_before, rating_after, rating_delta,
+         akills_delta, gkills_delta, deaths_delta, ftime_delta,
+         leaderboard_pos_before, leaderboard_pos_after,
+         new_transaction_count, matched_opponent_count,
+         clan_observation_count, leaderboard_observation_count,
+         provenance, source, confidence
+       ) VALUES (1, '2026-12-30T14:02:00.000Z', '2026-12-30T14:01:00.000Z', 'battle',
+         1, 1, 0, 1000, 990, -10, 0, 0, 0, 0, 78, 78, 1, 0, 1, 1,
+         'observed_window', 'thunderapi', 'single_battle')`,
+    )
+    db.run(
+      `INSERT INTO sqb_event_members (
+         event_id, username, rating_before, rating_after, rating_delta,
+         is_rating_change, participated
+       ) VALUES (1, 'Alice', 1000.7, 1012.25, 11.55, 1, 1)`,
+    )
+    db.run(
+      `INSERT INTO sqb_event_transactions (
+         id, event_id, transaction_id, resolution_status
+       ) VALUES (1, 1, '9007199254740993', 'pending')`,
+    )
+    db.run(
+      `INSERT INTO sqb_battles (
+         id, event_id, battle_index, detected_at, observed_from, observed_to,
+         source, provenance, confidence, result,
+         rating_before, rating_after, rating_delta,
+         opponent_clan_id, opponent_name, opponent_tag, opponent_resolution,
+         replay_session_id, submission_status
+       ) VALUES (1, 1, 0, '2026-12-30T14:02:00.000Z', '2026-12-30T14:01:00.000Z',
+         '2026-12-30T14:02:00.000Z', 'thunderapi', 'observed_window', 'single_battle',
+         'win', 1000, 990, -10, NULL, NULL, NULL, NULL, NULL, NULL)`,
+    )
+  } finally {
+    db.close()
+  }
 }
 
 export function writeJson(path: string, value: unknown): void {

@@ -8,7 +8,9 @@ import {
   writeDiscordEventCache,
   writeDiscordJson,
   writeMemberDb,
+  writeSqbDb,
   writeWarthunderJson,
+  writeWarthunderStatusDb,
 } from './fixtures'
 
 const tempDirs: string[] = []
@@ -26,6 +28,8 @@ function populatedPaths(): DataPaths {
   writeDiscordJson(temp.paths.discordRosterPath)
   writeDiscordEventCache(temp.paths.discordEventCachePath)
   writeWarthunderJson(temp.paths.warthunderAccountsPath)
+  writeWarthunderStatusDb(temp.paths.warthunderStatusDbPath)
+  writeSqbDb(temp.paths.sqbDbPath)
   return temp.paths
 }
 
@@ -50,6 +54,8 @@ describe('overview', () => {
     expect(html).toContain('Browse members')
     expect(html).toContain('Browse Discord snapshot')
     expect(html).toContain('Browse War Thunder snapshot')
+    expect(html).toContain('Browse status monitor')
+    expect(html).toContain('Browse SQB tracker')
     expect(html).toContain('<strong>2</strong> members')
   })
 
@@ -64,6 +70,8 @@ describe('overview', () => {
     expect(html).toContain('bun run import-discord-roster')
     expect(html).toContain('bun run harvest-members')
     expect(html).toContain('bun run harvest')
+    expect(html).toContain('tools/warthunder-status-parser')
+    expect(html).toContain('tools/sqb-parser')
   })
 })
 
@@ -225,6 +233,44 @@ describe('raw snapshots', () => {
   })
 })
 
+describe('War Thunder status and SQB pages', () => {
+  test('renders status squadrons, members, and events', async () => {
+    const app = createApp(populatedPaths())
+    const response = await app.request('/warthunder/status')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('War Thunder status monitor')
+    expect(html).toContain('7BOW')
+    expect(html).toContain('7 Brygada Obrony Wybrzeza')
+    expect(html).toContain('30707.5')
+    expect(html).toContain('thunderapi')
+    expect(html).toContain('WOJTEK885')
+    expect(html).toContain('1531.4836')
+    expect(html).toContain('rating_changed')
+    expect(html).toContain('2026-12-30 10:00:02 UTC')
+  })
+
+  test('renders SQB events, placeholders, pending transactions, and stub note', async () => {
+    const app = createApp(populatedPaths())
+    const response = await app.request('/sqb')
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('SQB battle tracker')
+    expect(html).toContain('Event #1')
+    expect(html).toContain('source thunderapi')
+    expect(html).toContain('single_battle')
+    expect(html).toContain('Alice')
+    expect(html).toContain('+11.55')
+    expect(html).toContain('Per-battle placeholders')
+    expect(html).toContain('9007199254740993')
+    expect(html).toContain('pending tx 1')
+    expect(html).toContain('Player submissions (stub)')
+    expect(html).toContain('bun run panel-stub')
+  })
+})
+
 describe('missing and unreadable sources', () => {
   test('renders guidance instead of failing when sources are absent', async () => {
     const app = createApp(missingPaths())
@@ -252,6 +298,18 @@ describe('missing and unreadable sources', () => {
     const warthunderHtml = await warthunder.text()
     expect(warthunderHtml).toContain('War Thunder snapshot has not been harvested yet')
     expect(warthunderHtml).toContain('link status is unavailable')
+
+    const status = await app.request('/warthunder/status')
+    expect(status.status).toBe(200)
+    const statusHtml = await status.text()
+    expect(statusHtml).toContain('War Thunder status database has not been generated yet')
+    expect(statusHtml).toContain('bun run poll')
+
+    const sqb = await app.request('/sqb')
+    expect(sqb.status).toBe(200)
+    const sqbHtml = await sqb.text()
+    expect(sqbHtml).toContain('SQB database has not been generated yet')
+    expect(sqbHtml).toContain('bun run monitor')
   })
 
   test('renders an error state for malformed snapshot JSON', async () => {
