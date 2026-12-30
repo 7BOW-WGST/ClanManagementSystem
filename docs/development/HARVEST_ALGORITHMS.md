@@ -638,7 +638,14 @@ members, and role changes.
   `clan_fetch_runs`, `clan_logs`) and `tools/warthunder-logs-parser/output/warthunder-logs.json`
   (latest full snapshot with metadata and raw entries).
 - **Data browser:** `/warthunder/logs` shows coverage metadata, action counts, filterable and
-  paginated logs (squadron, event type, search), and raw JSON details.
+  paginated logs (squadron, event type, member match, search), and raw JSON details. Admin and
+  affected WT UIDs are joined read-only to member-core `warthunder_accounts.wt_id`; only exact
+  UID matches link to `/members/:id`. Nickname/name-change matching is intentionally out of
+  scope. `applicant_rejected` events remain raw log entries, are never matched to member
+  identities (even when the affected UID exists in member-core), and are excluded from
+  matched/unmatched member counts. On 2026-12-30 the full 7BOW logs matched 149 distinct
+  affected WT UIDs / 344 non-rejection events exactly, with all admin events linked to their
+  member accounts.
 
 Live baseline on 2026-12-30 (anonymous `info_only`): 380 logs total — 7BOW 300, 7BOWs 46,
 7BOWr 34; all returned entries were `info_changed` until member tokens are configured.

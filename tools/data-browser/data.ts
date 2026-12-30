@@ -1734,6 +1734,7 @@ export interface WarthunderLogFilters {
   query: string
   clan: string
   type: string
+  match: string
 }
 
 export interface WarthunderLogCounts {
@@ -1746,6 +1747,21 @@ export interface WarthunderLogCounts {
   info_changed: number
   clan_created: number
   other: number
+}
+
+export interface WarthunderLogMember {
+  wt_id: string
+  member_id: number
+  nickname: string
+  is_former: boolean
+}
+
+export interface WarthunderLogMatchCounts {
+  member_events: number
+  matched_events: number
+  affected_matched_events: number
+  unmatched_events: number
+  applicant_rejected: number
 }
 
 function parseCountsJson(value: string): Record<string, number> {
@@ -1861,13 +1877,110 @@ export function loadWarthunderLogs(paths: DataPaths): SourceResult<WarthunderLog
   })
 }
 
+interface WarthunderLogMemberRow {
+  wt_id: string
+  member_id: number
+  nickname: string
+  is_former: number
+}
+
+export function loadWarthunderLogMemberIndex(
+  paths: DataPaths,
+): SourceResult<Map<string, WarthunderLogMember>> {
+  return withMemberDb(paths.memberDbPath, (db) => {
+    const rows = db
+      .query<WarthunderLogMemberRow, []>(
+        `SELECT a.wt_id, a.member_id, m.nickname, m.is_former
+         FROM warthunder_accounts a
+         JOIN members m ON m.member_id = a.member_id
+         WHERE a.member_id IS NOT NULL`,
+      )
+      .all()
+    const map = new Map<string, WarthunderLogMember>()
+    for (const row of rows) {
+      map.set(String(row.wt_id), {
+        wt_id: String(row.wt_id),
+        member_id: row.member_id,
+        nickname: row.nickname,
+        is_former: row.is_former === 1,
+      })
+    }
+    return map
+  })
+}
+
+export function warthunderLogAdminMember(
+  log: WarthunderLogRecord,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): WarthunderLogMember | null {
+  if (log.admin_id === null) {
+    return null
+  }
+  return memberByWtId.get(log.admin_id) ?? null
+}
+
+export function warthunderLogAffectedMember(
+  log: WarthunderLogRecord,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): WarthunderLogMember | null {
+  // Applicant rejections are not members and are never matched to member identities.
+  if (log.event_type === 'applicant_rejected' || log.affected_id === null) {
+    return null
+  }
+  return memberByWtId.get(log.affected_id) ?? null
+}
+
+export function isWarthunderLogMemberMatched(
+  log: WarthunderLogRecord,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): boolean {
+  if (log.event_type === 'applicant_rejected') {
+    return false
+  }
+  return (
+    warthunderLogAffectedMember(log, memberByWtId) !== null ||
+    warthunderLogAdminMember(log, memberByWtId) !== null
+  )
+}
+
+export function countWarthunderLogMatches(
+  logs: readonly WarthunderLogRecord[],
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): WarthunderLogMatchCounts {
+  const counts: WarthunderLogMatchCounts = {
+    member_events: 0,
+    matched_events: 0,
+    affected_matched_events: 0,
+    unmatched_events: 0,
+    applicant_rejected: 0,
+  }
+  for (const log of logs) {
+    if (log.event_type === 'applicant_rejected') {
+      counts.applicant_rejected += 1
+      continue
+    }
+    counts.member_events += 1
+    if (warthunderLogAffectedMember(log, memberByWtId) !== null) {
+      counts.affected_matched_events += 1
+    }
+    if (isWarthunderLogMemberMatched(log, memberByWtId)) {
+      counts.matched_events += 1
+    } else {
+      counts.unmatched_events += 1
+    }
+  }
+  return counts
+}
+
 export function filterWarthunderLogs(
   logs: readonly WarthunderLogRecord[],
   filters: WarthunderLogFilters,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember> = new Map(),
 ): WarthunderLogRecord[] {
   const query = filters.query.trim().toLowerCase()
   const clan = filters.clan.trim()
   const type = filters.type.trim()
+  const match = filters.match.trim()
 
   return logs.filter((log) => {
     if (clan !== '' && log.code !== clan && log.clan_id !== clan) {
@@ -1879,6 +1992,15 @@ export function filterWarthunderLogs(
       }
     } else if (type !== '' && log.event_type !== type) {
       return false
+    }
+    if (match === 'matched') {
+      if (!isWarthunderLogMemberMatched(log, memberByWtId)) {
+        return false
+      }
+    } else if (match === 'unmatched') {
+      if (log.event_type === 'applicant_rejected' || isWarthunderLogMemberMatched(log, memberByWtId)) {
+        return false
+      }
     }
     if (query === '') {
       return true
@@ -1899,6 +2021,14 @@ export function filterWarthunderLogs(
     if (log.comment !== null) parts.push(log.comment)
     if (log.details_json !== '{}') parts.push(log.details_json)
     if (log.raw_json !== '') parts.push(log.raw_json)
+    const adminMember = warthunderLogAdminMember(log, memberByWtId)
+    if (adminMember !== null) {
+      parts.push(String(adminMember.member_id), adminMember.nickname)
+    }
+    const affectedMember = warthunderLogAffectedMember(log, memberByWtId)
+    if (affectedMember !== null) {
+      parts.push(String(affectedMember.member_id), affectedMember.nickname)
+    }
     return parts.join('\n').toLowerCase().includes(query)
   })
 }

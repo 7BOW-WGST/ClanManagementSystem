@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import {
   countDiscordMessages,
   countWarthunderLogEvents,
+  countWarthunderLogMatches,
   filterDiscordMessages,
   filterWarthunderLogs,
   getMemberDetail,
@@ -13,9 +14,12 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogMemberIndex,
   loadWarthunderLogs,
   loadWarthunderSnapshot,
   loadWarthunderStatus,
+  warthunderLogAdminMember,
+  warthunderLogAffectedMember,
   resolveMemberJoinedAt,
   type DataPaths,
   type SourceResult,
@@ -425,39 +429,123 @@ describe('loading War Thunder logs cache', () => {
     expect(logs.squadrons.map((item) => item.code)).toEqual(['7BOW', '7BOWs'])
     expect(logs.squadrons[0]?.auth_mode).toBe('member_token')
     expect(logs.squadrons[0]?.action_counts.member_kicked).toBe(1)
-    expect(logs.logs).toHaveLength(4)
+    expect(logs.logs).toHaveLength(5)
 
     const counts = countWarthunderLogEvents(logs.logs)
     expect(counts).toMatchObject({
-      total: 4,
+      total: 5,
       member_kicked: 1,
       member_accepted: 1,
       role_changed: 1,
       info_changed: 1,
+      applicant_rejected: 1,
       member_left: 0,
     })
 
     expect(
-      filterWarthunderLogs(logs.logs, { query: '', clan: '', type: 'kick_or_leave' }).map(
+      filterWarthunderLogs(logs.logs, { query: '', clan: '', type: 'kick_or_leave', match: '' }).map(
         (log) => log.event_type,
       ),
     ).toEqual(['member_kicked'])
     expect(
-      filterWarthunderLogs(logs.logs, { query: 'recruit', clan: '7BOW', type: '' }).map(
-        (log) => log.event_type,
-      ),
+      filterWarthunderLogs(logs.logs, {
+        query: 'recruit',
+        clan: '7BOW',
+        type: '',
+        match: '',
+      }).map((log) => log.event_type),
     ).toEqual(['member_accepted', 'role_changed'])
     expect(
-      filterWarthunderLogs(logs.logs, { query: '', clan: '7BOWs', type: '' }).map(
+      filterWarthunderLogs(logs.logs, { query: '', clan: '7BOWs', type: '', match: '' }).map(
         (log) => log.event_type,
       ),
     ).toEqual(['info_changed'])
     expect(
-      filterWarthunderLogs(logs.logs, { query: 'officer', clan: '', type: 'role_changed' }),
+      filterWarthunderLogs(logs.logs, {
+        query: 'officer',
+        clan: '',
+        type: 'role_changed',
+        match: '',
+      }),
     ).toHaveLength(1)
 
     const missing = tempPaths()
     expect(loadWarthunderLogs(missing).status).toBe('missing')
+  })
+
+  test('matches logs to members by exact WT UID only and excludes applicant rejections', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+    writeWarthunderLogsDb(paths.warthunderLogsDbPath)
+
+    const logs = expectOk(loadWarthunderLogs(paths))
+    const memberIndex = expectOk(loadWarthunderLogMemberIndex(paths))
+    expect(memberIndex.get('9001')?.member_id).toBe(1)
+    expect(memberIndex.has('9002')).toBe(false) // unlinked WT account
+
+    const kicked = logs.logs.find((log) => log.event_type === 'member_kicked')
+    const accepted = logs.logs.find((log) => log.event_type === 'member_accepted')
+    const rejected = logs.logs.find((log) => log.event_type === 'applicant_rejected')
+    expect(kicked).toBeDefined()
+    expect(accepted).toBeDefined()
+    expect(rejected).toBeDefined()
+    if (kicked === undefined || accepted === undefined || rejected === undefined) {
+      return
+    }
+    expect(warthunderLogAffectedMember(kicked, memberIndex)?.member_id).toBe(1)
+    expect(warthunderLogAffectedMember(accepted, memberIndex)).toBeNull()
+    expect(warthunderLogAdminMember(kicked, memberIndex)?.member_id).toBe(1)
+
+    // Even though rejected.affected_id is 9001 (member #1), applicant rejections never match.
+    expect(rejected.affected_id).toBe('9001')
+    expect(warthunderLogAffectedMember(rejected, memberIndex)).toBeNull()
+
+    const matchCounts = countWarthunderLogMatches(logs.logs, memberIndex)
+    expect(matchCounts).toEqual({
+      member_events: 4,
+      matched_events: 2,
+      affected_matched_events: 1,
+      unmatched_events: 2,
+      applicant_rejected: 1,
+    })
+    expect(
+      filterWarthunderLogs(
+        logs.logs,
+        { query: '', clan: '', type: '', match: 'matched' },
+        memberIndex,
+      ).map((log) => log.event_type),
+    ).toEqual(['member_kicked', 'info_changed'])
+    expect(
+      filterWarthunderLogs(
+        logs.logs,
+        { query: '', clan: '', type: '', match: 'unmatched' },
+        memberIndex,
+      ).map((log) => log.event_type),
+    ).toEqual(['member_accepted', 'role_changed'])
+    expect(
+      filterWarthunderLogs(
+        logs.logs,
+        {
+          query: '',
+          clan: '',
+          type: 'applicant_rejected',
+          match: 'matched',
+        },
+        memberIndex,
+      ),
+    ).toHaveLength(0)
+
+    // Search by linked member nickname finds matched logs.
+    expect(
+      filterWarthunderLogs(
+        logs.logs,
+        { query: 'alpha', clan: '', type: '', match: '' },
+        memberIndex,
+      ).length,
+    ).toBeGreaterThan(0)
+
+    const missing = tempPaths()
+    expect(loadWarthunderLogMemberIndex(missing).status).toBe('missing')
   })
 })
 

@@ -1,5 +1,9 @@
 import type { FC, PropsWithChildren } from 'hono/jsx'
-import { resolveMemberJoinedAt } from './data'
+import {
+  resolveMemberJoinedAt,
+  warthunderLogAdminMember,
+  warthunderLogAffectedMember,
+} from './data'
 import type {
   DiscordMessageClassification,
   DiscordMessageCounts,
@@ -15,6 +19,8 @@ import type {
   SqbSnapshot,
   WarthunderLogCounts,
   WarthunderLogFilters,
+  WarthunderLogMatchCounts,
+  WarthunderLogMember,
   WarthunderLogRecord,
   WarthunderLogsSnapshot,
   WarthunderSnapshot,
@@ -2348,17 +2354,21 @@ export const WarthunderLogsPage: FC<{
   state: SourceResult<WarthunderLogsSnapshot>
   logs: WarthunderLogRecord[]
   counts: WarthunderLogCounts
+  matchCounts: WarthunderLogMatchCounts
   filteredCount: number
   page: number
   totalPages: number
   pageSize: number
   filters: WarthunderLogFilters
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>
+  memberMatchNotice: string | null
 }> = (props) => {
   const buildHref = (pageNumber: number): string => {
     const params = new URLSearchParams()
     if (props.filters.query !== '') params.set('q', props.filters.query)
     if (props.filters.clan !== '') params.set('clan', props.filters.clan)
     if (props.filters.type !== '') params.set('type', props.filters.type)
+    if (props.filters.match !== '') params.set('match', props.filters.match)
     if (pageNumber > 1) params.set('page', String(pageNumber))
     const query = params.toString()
     return query === '' ? '/warthunder/logs' : `/warthunder/logs?${query}`
@@ -2495,6 +2505,9 @@ export const WarthunderLogsPage: FC<{
           <div class="card mb-3">
             <div class="card-body">
               <h2 class="h5 card-title">Stored logs</h2>
+              {props.memberMatchNotice === null ? null : (
+                <div class="alert alert-secondary small py-2">{props.memberMatchNotice}</div>
+              )}
               <p class="mb-2">
                 <span class="badge text-bg-secondary">total {props.counts.total}</span>{' '}
                 <span class="badge text-bg-warning">left {props.counts.member_left}</span>{' '}
@@ -2505,6 +2518,23 @@ export const WarthunderLogsPage: FC<{
                 <span class="badge text-bg-secondary">info {props.counts.info_changed}</span>{' '}
                 <span class="badge text-bg-info">created {props.counts.clan_created}</span>{' '}
                 <span class="badge text-bg-light">other {props.counts.other}</span>
+              </p>
+              <p class="mb-2">
+                <span class="badge text-bg-success">
+                  matched (admin or affected) {props.matchCounts.matched_events}
+                </span>{' '}
+                <span class="badge text-bg-info">
+                  affected UID matched {props.matchCounts.affected_matched_events}
+                </span>{' '}
+                <span class="badge text-bg-secondary">
+                  unmatched {props.matchCounts.unmatched_events}
+                </span>{' '}
+                <span class="badge text-bg-dark">
+                  applicant rejected (not matched) {props.matchCounts.applicant_rejected}
+                </span>{' '}
+                <span class="small text-muted">
+                  matching uses exact War Thunder UID links only
+                </span>
               </p>
               <form class="row g-2 align-items-end" method="get" action="/warthunder/logs">
                 <div class="col-sm-3 col-lg-2">
@@ -2526,7 +2556,7 @@ export const WarthunderLogsPage: FC<{
                     </option>
                   </select>
                 </div>
-                <div class="col-sm-4 col-lg-3">
+                <div class="col-sm-4 col-lg-2">
                   <label class="form-label small" for="wt-log-type">
                     Event type
                   </label>
@@ -2584,7 +2614,23 @@ export const WarthunderLogsPage: FC<{
                     </option>
                   </select>
                 </div>
-                <div class="col-sm-5 col-lg-5">
+                <div class="col-sm-4 col-lg-2">
+                  <label class="form-label small" for="wt-log-match">
+                    Member match
+                  </label>
+                  <select class="form-select" id="wt-log-match" name="match">
+                    <option value="" selected={props.filters.match === ''}>
+                      all
+                    </option>
+                    <option value="matched" selected={props.filters.match === 'matched'}>
+                      matched to member
+                    </option>
+                    <option value="unmatched" selected={props.filters.match === 'unmatched'}>
+                      unmatched
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-5 col-lg-4">
                   <label class="form-label small" for="wt-log-q">
                     Search
                   </label>
@@ -2635,7 +2681,13 @@ export const WarthunderLogsPage: FC<{
                       </tr>
                     </thead>
                     <tbody>
-                      {props.logs.map((log) => (
+                      {props.logs.map((log) => {
+                        const adminMember = warthunderLogAdminMember(log, props.memberByWtId)
+                        const affectedMember =
+                          log.event_type === 'applicant_rejected'
+                            ? null
+                            : warthunderLogAffectedMember(log, props.memberByWtId)
+                        return (
                         <tr>
                           <td class="small">{formatTimestamp(log.event_at)}</td>
                           <td>
@@ -2650,7 +2702,20 @@ export const WarthunderLogsPage: FC<{
                             </div>
                           </td>
                           <td>
-                            {log.admin_nickname === null ? (
+                            {adminMember !== null ? (
+                              <span>
+                                <a href={`/members/${adminMember.member_id}`}>
+                                  #{adminMember.member_id} {adminMember.nickname}
+                                </a>
+                                {adminMember.is_former ? (
+                                  <span class="badge text-bg-secondary ms-1">former</span>
+                                ) : null}
+                                <div class="small text-muted">
+                                  WT {log.admin_nickname ?? 'n/a'}{' '}
+                                  <code>{log.admin_id ?? ''}</code>
+                                </div>
+                              </span>
+                            ) : log.admin_nickname === null ? (
                               <span class="text-muted">n/a</span>
                             ) : (
                               <span>
@@ -2660,12 +2725,33 @@ export const WarthunderLogsPage: FC<{
                             )}
                           </td>
                           <td>
-                            {log.affected_nickname === null ? (
+                            {log.event_type === 'applicant_rejected' ? (
+                              <span>
+                                <span class="badge text-bg-dark me-1">applicant</span>
+                                {log.affected_nickname ?? 'n/a'}{' '}
+                                <code class="small">{log.affected_id ?? ''}</code>
+                                <div class="small text-muted">not a member; never matched</div>
+                              </span>
+                            ) : affectedMember !== null ? (
+                              <span>
+                                <a href={`/members/${affectedMember.member_id}`}>
+                                  #{affectedMember.member_id} {affectedMember.nickname}
+                                </a>
+                                {affectedMember.is_former ? (
+                                  <span class="badge text-bg-secondary ms-1">former</span>
+                                ) : null}
+                                <div class="small text-muted">
+                                  WT {log.affected_nickname ?? 'n/a'}{' '}
+                                  <code>{log.affected_id ?? ''}</code>
+                                </div>
+                              </span>
+                            ) : log.affected_nickname === null ? (
                               <span class="text-muted">n/a</span>
                             ) : (
                               <span>
                                 {log.affected_nickname}{' '}
                                 <code class="small">{log.affected_id ?? ''}</code>
+                                <div class="small text-muted">not in member database</div>
                               </span>
                             )}
                           </td>
@@ -2685,7 +2771,8 @@ export const WarthunderLogsPage: FC<{
                             </details>
                           </td>
                         </tr>
-                      ))}
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>

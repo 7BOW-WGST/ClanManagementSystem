@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import {
   countDiscordMessages,
   countWarthunderLogEvents,
+  countWarthunderLogMatches,
   defaultDataPaths,
   filterDiscordMessages,
   filterWarthunderLogs,
@@ -13,6 +14,7 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogMemberIndex,
   loadWarthunderLogs,
   loadWarthunderSnapshot,
   loadWarthunderStatus,
@@ -164,10 +166,19 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       query: (c.req.query('q') ?? '').trim(),
       clan: (c.req.query('clan') ?? '').trim(),
       type: (c.req.query('type') ?? '').trim(),
+      match: (c.req.query('match') ?? '').trim(),
     }
     const rawPage = c.req.query('page') ?? '1'
     const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1
     const pageSize = 100
+    const memberIndexLoaded = loadWarthunderLogMemberIndex(paths)
+    const memberByWtId = memberIndexLoaded.status === 'ok' ? memberIndexLoaded.data : new Map()
+    const memberMatchNotice =
+      memberIndexLoaded.status === 'ok'
+        ? null
+        : memberIndexLoaded.status === 'missing'
+          ? 'Member database is unavailable, so squadron log member matching is disabled.'
+          : memberIndexLoaded.message
     const loaded = loadWarthunderLogs(paths)
     if (loaded.status !== 'ok') {
       return c.html(
@@ -175,16 +186,20 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
           state={loaded}
           logs={[]}
           counts={countWarthunderLogEvents([])}
+          matchCounts={countWarthunderLogMatches([], memberByWtId)}
           filteredCount={0}
           page={1}
           totalPages={1}
           pageSize={pageSize}
           filters={filters}
+          memberByWtId={memberByWtId}
+          memberMatchNotice={memberMatchNotice}
         />,
       )
     }
     const counts = countWarthunderLogEvents(loaded.data.logs)
-    const filtered = filterWarthunderLogs(loaded.data.logs, filters)
+    const matchCounts = countWarthunderLogMatches(loaded.data.logs, memberByWtId)
+    const filtered = filterWarthunderLogs(loaded.data.logs, filters, memberByWtId)
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
     const page = Math.min(requestedPage, totalPages)
     const pageLogs = filtered.slice((page - 1) * pageSize, page * pageSize)
@@ -193,11 +208,14 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
         state={loaded}
         logs={pageLogs}
         counts={counts}
+        matchCounts={matchCounts}
         filteredCount={filtered.length}
         page={page}
         totalPages={totalPages}
         pageSize={pageSize}
         filters={filters}
+        memberByWtId={memberByWtId}
+        memberMatchNotice={memberMatchNotice}
       />,
     )
   })
