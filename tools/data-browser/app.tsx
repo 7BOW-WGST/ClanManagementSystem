@@ -2,9 +2,11 @@ import { Hono } from 'hono'
 import {
   countDiscordMessages,
   countWarthunderLogEvents,
+  countWarthunderLogIdentities,
   countWarthunderLogMatches,
   defaultDataPaths,
   filterDiscordMessages,
+  filterWarthunderLogIdentities,
   filterWarthunderLogs,
   getMemberDetail,
   listMembers,
@@ -14,6 +16,7 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogIdentities,
   loadWarthunderLogMemberIndex,
   loadWarthunderLogs,
   loadWarthunderSnapshot,
@@ -24,6 +27,7 @@ import {
   type DiscordMessageFilters,
   type SourceResult,
   type WarthunderLogFilters,
+  type WarthunderLogIdentityFilters,
 } from './data'
 import {
   DiscordMessagesPage,
@@ -34,6 +38,7 @@ import {
   SqbPage,
   WarThunderPage,
   WarThunderStatusPage,
+  WarthunderLogIdentitiesPage,
   WarthunderLogsPage,
 } from './views'
 
@@ -209,6 +214,61 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
         logs={pageLogs}
         counts={counts}
         matchCounts={matchCounts}
+        filteredCount={filtered.length}
+        page={page}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        filters={filters}
+        memberByWtId={memberByWtId}
+        memberMatchNotice={memberMatchNotice}
+      />,
+    )
+  })
+
+  app.get('/warthunder/log-identities', (c) => {
+    const filters: WarthunderLogIdentityFilters = {
+      query: (c.req.query('q') ?? '').trim(),
+      clan: (c.req.query('clan') ?? '').trim(),
+      match: (c.req.query('match') ?? '').trim(),
+    }
+    const rawPage = c.req.query('page') ?? '1'
+    const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1
+    const pageSize = 200
+    const memberIndexLoaded = loadWarthunderLogMemberIndex(paths)
+    const memberByWtId = memberIndexLoaded.status === 'ok' ? memberIndexLoaded.data : new Map()
+    const memberMatchNotice =
+      memberIndexLoaded.status === 'ok'
+        ? null
+        : memberIndexLoaded.status === 'missing'
+          ? 'Member database is unavailable, so WT log identity member matching is disabled.'
+          : memberIndexLoaded.message
+    const loaded = loadWarthunderLogIdentities(paths)
+    if (loaded.status !== 'ok') {
+      return c.html(
+        <WarthunderLogIdentitiesPage
+          state={loaded}
+          identities={[]}
+          counts={countWarthunderLogIdentities([], memberByWtId)}
+          filteredCount={0}
+          page={1}
+          totalPages={1}
+          pageSize={pageSize}
+          filters={filters}
+          memberByWtId={memberByWtId}
+          memberMatchNotice={memberMatchNotice}
+        />,
+      )
+    }
+    const counts = countWarthunderLogIdentities(loaded.data, memberByWtId)
+    const filtered = filterWarthunderLogIdentities(loaded.data, filters, memberByWtId)
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+    const page = Math.min(requestedPage, totalPages)
+    const pageIdentities = filtered.slice((page - 1) * pageSize, page * pageSize)
+    return c.html(
+      <WarthunderLogIdentitiesPage
+        state={loaded}
+        identities={pageIdentities}
+        counts={counts}
         filteredCount={filtered.length}
         page={page}
         totalPages={totalPages}

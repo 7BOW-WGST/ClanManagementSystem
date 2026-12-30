@@ -3,8 +3,10 @@ import { existsSync, writeFileSync } from 'node:fs'
 import {
   countDiscordMessages,
   countWarthunderLogEvents,
+  countWarthunderLogIdentities,
   countWarthunderLogMatches,
   filterDiscordMessages,
+  filterWarthunderLogIdentities,
   filterWarthunderLogs,
   getMemberDetail,
   listMembers,
@@ -14,12 +16,14 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogIdentities,
   loadWarthunderLogMemberIndex,
   loadWarthunderLogs,
   loadWarthunderSnapshot,
   loadWarthunderStatus,
   warthunderLogAdminMember,
   warthunderLogAffectedMember,
+  warthunderLogIdentityMember,
   resolveMemberJoinedAt,
   type DataPaths,
   type SourceResult,
@@ -546,6 +550,50 @@ describe('loading War Thunder logs cache', () => {
 
     const missing = tempPaths()
     expect(loadWarthunderLogMemberIndex(missing).status).toBe('missing')
+  })
+
+  test('loads WT log identities and filters them by member match, clan, and search', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+    writeWarthunderLogsDb(paths.warthunderLogsDbPath)
+
+    const identities = expectOk(loadWarthunderLogIdentities(paths))
+    const memberIndex = expectOk(loadWarthunderLogMemberIndex(paths))
+    expect(identities.map((identity) => identity.wt_id)).toEqual(['9001', '2'])
+    expect(identities[0]?.latest_nickname).toBe('AlphaWT')
+    expect(identities[0]?.event_count).toBe(1)
+    expect(warthunderLogIdentityMember(identities[0]!, memberIndex)?.member_id).toBe(1)
+    expect(warthunderLogIdentityMember(identities[1]!, memberIndex)).toBeNull()
+    expect(countWarthunderLogIdentities(identities, memberIndex)).toEqual({
+      total: 2,
+      matched: 1,
+      unmatched: 1,
+    })
+
+    expect(
+      filterWarthunderLogIdentities(
+        identities,
+        { query: '', clan: '', match: 'unmatched' },
+        memberIndex,
+      ).map((identity) => identity.wt_id),
+    ).toEqual(['2'])
+    expect(
+      filterWarthunderLogIdentities(
+        identities,
+        { query: 'alpha', clan: '7BOW', match: 'matched' },
+        memberIndex,
+      ).map((identity) => identity.wt_id),
+    ).toEqual(['9001'])
+    expect(
+      filterWarthunderLogIdentities(
+        identities,
+        { query: '', clan: '7BOWr', match: '' },
+        memberIndex,
+      ),
+    ).toHaveLength(0)
+
+    const missing = tempPaths()
+    expect(loadWarthunderLogIdentities(missing).status).toBe('missing')
   })
 })
 

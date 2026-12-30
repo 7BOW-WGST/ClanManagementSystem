@@ -1100,6 +1100,17 @@ export function writeWarthunderLogsDb(path: string): void {
         last_seen_at TEXT NOT NULL,
         last_harvest_run_id INTEGER NOT NULL
       );
+      CREATE TABLE wt_log_identities (
+        wt_id TEXT PRIMARY KEY,
+        latest_nickname TEXT,
+        latest_nickname_at TEXT,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        event_count INTEGER NOT NULL,
+        action_counts_json TEXT NOT NULL DEFAULT '{}',
+        clans_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      );
     `)
     db.run(
       `INSERT INTO harvest_runs (id, started_at, finished_at, ok, total_logs, snapshot_path, warnings_json)
@@ -1288,6 +1299,40 @@ export function writeWarthunderLogsDb(path: string): void {
         ],
       )
     }
+    db.run(
+      `INSERT INTO wt_log_identities (
+         wt_id, latest_nickname, latest_nickname_at, first_seen_at, last_seen_at,
+         event_count, action_counts_json, clans_json, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '9001',
+        'AlphaWT',
+        '2025-12-30T15:00:00.000Z',
+        '2025-12-30T15:00:00.000Z',
+        '2025-12-30T15:00:00.000Z',
+        1,
+        JSON.stringify({ member_kicked: 1 }),
+        JSON.stringify(['7BOW']),
+        '2026-12-30T16:00:10.000Z',
+      ],
+    )
+    db.run(
+      `INSERT INTO wt_log_identities (
+         wt_id, latest_nickname, latest_nickname_at, first_seen_at, last_seen_at,
+         event_count, action_counts_json, clans_json, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        '2',
+        'Recruit',
+        '2025-12-30T14:00:00.000Z',
+        '2025-12-30T13:00:00.000Z',
+        '2025-12-30T14:00:00.000Z',
+        2,
+        JSON.stringify({ member_accepted: 1, role_changed: 1 }),
+        JSON.stringify(['7BOW']),
+        '2026-12-30T16:00:10.000Z',
+      ],
+    )
   } finally {
     db.close()
   }

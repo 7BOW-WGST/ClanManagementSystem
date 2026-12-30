@@ -2033,6 +2033,116 @@ export function filterWarthunderLogs(
   })
 }
 
+export interface WarthunderLogIdentity {
+  wt_id: string
+  latest_nickname: string | null
+  latest_nickname_at: string | null
+  first_seen_at: string
+  last_seen_at: string
+  event_count: number
+  action_counts_json: string
+  clans_json: string
+  updated_at: string
+}
+
+export interface WarthunderLogIdentityFilters {
+  query: string
+  clan: string
+  match: string
+}
+
+export interface WarthunderLogIdentityCounts {
+  total: number
+  matched: number
+  unmatched: number
+}
+
+export function loadWarthunderLogIdentities(
+  paths: DataPaths,
+): SourceResult<WarthunderLogIdentity[]> {
+  return withSqliteDb(paths.warthunderLogsDbPath, 'War Thunder logs cache', (db) => {
+    if (!tableExists(db, 'wt_log_identities')) {
+      return []
+    }
+    return db
+      .query<WarthunderLogIdentity, []>(
+        `SELECT wt_id, latest_nickname, latest_nickname_at, first_seen_at, last_seen_at,
+                event_count, action_counts_json, clans_json, updated_at
+         FROM wt_log_identities
+         ORDER BY last_seen_at DESC, wt_id ASC`,
+      )
+      .all()
+  })
+}
+
+function parseStringArrayJson(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    return parsed.filter((item): item is string => typeof item === 'string')
+  } catch {
+    return []
+  }
+}
+
+export function warthunderLogIdentityMember(
+  identity: WarthunderLogIdentity,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): WarthunderLogMember | null {
+  return memberByWtId.get(identity.wt_id) ?? null
+}
+
+export function countWarthunderLogIdentities(
+  identities: readonly WarthunderLogIdentity[],
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>,
+): WarthunderLogIdentityCounts {
+  let matched = 0
+  for (const identity of identities) {
+    if (warthunderLogIdentityMember(identity, memberByWtId) !== null) {
+      matched += 1
+    }
+  }
+  return { total: identities.length, matched, unmatched: identities.length - matched }
+}
+
+export function filterWarthunderLogIdentities(
+  identities: readonly WarthunderLogIdentity[],
+  filters: WarthunderLogIdentityFilters,
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember> = new Map(),
+): WarthunderLogIdentity[] {
+  const query = filters.query.trim().toLowerCase()
+  const clan = filters.clan.trim()
+  const match = filters.match.trim()
+  return identities.filter((identity) => {
+    const clans = parseStringArrayJson(identity.clans_json)
+    if (clan !== '' && !clans.includes(clan)) {
+      return false
+    }
+    const member = warthunderLogIdentityMember(identity, memberByWtId)
+    if (match === 'matched' && member === null) {
+      return false
+    }
+    if (match === 'unmatched' && member !== null) {
+      return false
+    }
+    if (query === '') {
+      return true
+    }
+    const parts: string[] = [
+      identity.wt_id,
+      identity.latest_nickname ?? '',
+      identity.action_counts_json,
+      identity.clans_json,
+    ]
+    if (member !== null) {
+      parts.push(String(member.member_id), member.nickname)
+    }
+    return parts.join('\n').toLowerCase().includes(query)
+  })
+}
+
 export function countWarthunderLogEvents(
   logs: readonly WarthunderLogRecord[],
 ): WarthunderLogCounts {

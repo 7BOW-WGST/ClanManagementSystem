@@ -349,6 +349,37 @@ describe('War Thunder squadron logs page', () => {
     const none = await app.request('/warthunder/logs?q=no-such-entry')
     expect(await none.text()).toContain('No logs match these filters.')
   })
+
+  test('renders WT log identities with member links and filters', async () => {
+    const app = createApp(populatedPaths())
+
+    const all = await app.request('/warthunder/log-identities')
+    const allHtml = await all.text()
+    expect(all.status).toBe(200)
+    expect(allHtml).toContain('War Thunder log identities')
+    expect(allHtml).toContain('AlphaWT')
+    expect(allHtml).toContain('Recruit')
+    expect(allHtml).toContain('href="/members/1"')
+    expect(allHtml).toContain('#1 Alpha')
+    expect(allHtml).toContain('total 2')
+    expect(allHtml).toContain('matched 1')
+    expect(allHtml).toContain('unmatched 1')
+    expect(allHtml).toContain('member_kicked=1')
+
+    const unmatched = await app.request('/warthunder/log-identities?match=unmatched')
+    const unmatchedHtml = await unmatched.text()
+    expect(unmatchedHtml).toContain('Recruit')
+    expect(unmatchedHtml).not.toContain('AlphaWT')
+    expect(unmatchedHtml).not.toContain('href="/members/1"')
+
+    const matched = await app.request('/warthunder/log-identities?match=matched&q=alpha')
+    const matchedHtml = await matched.text()
+    expect(matchedHtml).toContain('AlphaWT')
+    expect(matchedHtml).not.toContain('Recruit')
+
+    const none = await app.request('/warthunder/log-identities?q=no-such-identity')
+    expect(await none.text()).toContain('No identities match these filters.')
+  })
 })
 
 describe('missing and unreadable sources', () => {
@@ -396,6 +427,11 @@ describe('missing and unreadable sources', () => {
     const logsHtml = await logs.text()
     expect(logsHtml).toContain('War Thunder logs cache has not been generated yet')
     expect(logsHtml).toContain('bun run harvest')
+
+    const identities = await app.request('/warthunder/log-identities')
+    expect(identities.status).toBe(200)
+    const identitiesHtml = await identities.text()
+    expect(identitiesHtml).toContain('War Thunder logs cache has not been generated yet')
   })
 
   test('renders an error state for malformed snapshot JSON', async () => {

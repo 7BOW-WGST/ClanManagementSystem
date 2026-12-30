@@ -83,6 +83,7 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | `/warthunder/status` | Latest status-monitor poll, three-squadron snapshots (rating, activity, rank, season, source), member table with UIDs and decimal ratings, and recent status events. |
 | `/sqb` | Latest SQB state, recent events with provenance/confidence and member deltas, per-battle placeholder records, pending opponent transactions, and read-only player-submission stub status. |
 | `/warthunder/logs` | Squadron log harvest metadata/coverage, action counts, and filterable/paginated logs (focus on kick/leave, accept, role change) with raw JSON details. Admin/affected WT UIDs are linked to member records only on exact `warthunder_accounts.wt_id` matches; unmatched users stay raw and applicant rejections are never matched or counted as members. |
+| `/warthunder/log-identities` | WT-only identities observed on non-rejection log events (latest nickname, event/action counts, squadrons, first/last seen), filterable by member match/clan/search. No nickname history and no applicant rejections; member links use exact WT UID matches only. |
 
 ## Notes
 

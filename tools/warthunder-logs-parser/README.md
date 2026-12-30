@@ -60,6 +60,7 @@ WTL_THUNDERAPI_TOKEN=
   - `harvest_runs` — harvest metadata, status, warnings
   - `clan_fetch_runs` — per-squadron auth mode, fetch status, page/log counts, marks, stop reason, action counts
   - `clan_logs` — normalized logs + raw JSON, deduped by synthetic key
+  - `wt_log_identities` — WT-only identity projection from non-rejection log events (`wt_id`, latest nickname only, first/last seen, event count, action counts, squadrons). Applicant rejections are excluded and no nickname history is kept; member matching stays an exact-UID read-only join in the data browser.
 - `output/warthunder-logs.json` — latest full snapshot (metadata + all logs with raw entries).
 
 ## Normalized event types

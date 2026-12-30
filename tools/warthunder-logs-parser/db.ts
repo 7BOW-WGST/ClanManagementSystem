@@ -68,6 +68,21 @@ CREATE INDEX IF NOT EXISTS idx_clan_logs_event_type
 
 CREATE INDEX IF NOT EXISTS idx_clan_logs_timestamp
   ON clan_logs(timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS wt_log_identities (
+  wt_id TEXT PRIMARY KEY,
+  latest_nickname TEXT,
+  latest_nickname_at TEXT,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  event_count INTEGER NOT NULL,
+  action_counts_json TEXT NOT NULL DEFAULT '{}',
+  clans_json TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wt_log_identities_last_seen
+  ON wt_log_identities(last_seen_at DESC);
 `
 
 export interface HarvestRunRow {
@@ -194,6 +209,96 @@ export function upsertClanLog(
       harvestRunId,
     ],
   )
+}
+
+interface IdentitySourceRow {
+  affected_id: string
+  affected_nickname: string | null
+  event_at: string
+  timestamp: number
+  code: string
+  event_type: string
+}
+
+interface IdentityAggregate {
+  wtId: string
+  latestNickname: string | null
+  latestNicknameAt: string | null
+  latestTimestamp: number
+  firstSeenAt: string
+  lastSeenAt: string
+  eventCount: number
+  actionCounts: Record<string, number>
+  clans: Set<string>
+}
+
+/**
+ * Rebuilds the WT-only identity projection from non-rejection log events.
+ * Applicant rejections are deliberately excluded and no nickname history is kept.
+ */
+export function rebuildWtLogIdentities(db: Database, updatedAt: string): number {
+  const rows = db
+    .query<IdentitySourceRow, []>(
+      `SELECT affected_id, affected_nickname, event_at, timestamp, code, event_type
+       FROM clan_logs
+       WHERE event_type != 'applicant_rejected' AND affected_id IS NOT NULL
+       ORDER BY timestamp ASC, log_key ASC`,
+    )
+    .all()
+  const identities = new Map<string, IdentityAggregate>()
+  for (const row of rows) {
+    let identity = identities.get(row.affected_id)
+    if (identity === undefined) {
+      identity = {
+        wtId: row.affected_id,
+        latestNickname: null,
+        latestNicknameAt: null,
+        latestTimestamp: -Infinity,
+        firstSeenAt: row.event_at,
+        lastSeenAt: row.event_at,
+        eventCount: 0,
+        actionCounts: {},
+        clans: new Set(),
+      }
+      identities.set(row.affected_id, identity)
+    }
+    identity.eventCount += 1
+    identity.actionCounts[row.event_type] = (identity.actionCounts[row.event_type] ?? 0) + 1
+    identity.clans.add(row.code)
+    if (row.event_at < identity.firstSeenAt) {
+      identity.firstSeenAt = row.event_at
+    }
+    if (row.event_at > identity.lastSeenAt) {
+      identity.lastSeenAt = row.event_at
+    }
+    if (row.timestamp >= identity.latestTimestamp) {
+      identity.latestTimestamp = row.timestamp
+      identity.latestNickname = row.affected_nickname
+      identity.latestNicknameAt = row.event_at
+    }
+  }
+
+  db.run('DELETE FROM wt_log_identities')
+  for (const identity of identities.values()) {
+    db.run(
+      `INSERT INTO wt_log_identities (
+         wt_id, latest_nickname, latest_nickname_at, first_seen_at, last_seen_at,
+         event_count, action_counts_json, clans_json, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        identity.wtId,
+        identity.latestNickname,
+        identity.latestNicknameAt,
+        identity.firstSeenAt,
+        identity.lastSeenAt,
+        identity.eventCount,
+        JSON.stringify(identity.actionCounts),
+        JSON.stringify([...identity.clans].sort()),
+        updatedAt,
+      ],
+    )
+  }
+  return identities.size
 }
 
 export function loadLatestHarvestRun(db: Database): HarvestRunRow | null {

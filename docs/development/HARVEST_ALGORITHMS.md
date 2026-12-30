@@ -635,8 +635,11 @@ members, and role changes.
   plus a duplicate index (assigned oldest→newest) preserves identical entries and stays stable
   across runs.
 - **Storage:** `tools/warthunder-logs-parser/cache/warthunder-logs.sqlite` (`harvest_runs`,
-  `clan_fetch_runs`, `clan_logs`) and `tools/warthunder-logs-parser/output/warthunder-logs.json`
-  (latest full snapshot with metadata and raw entries).
+  `clan_fetch_runs`, `clan_logs`, `wt_log_identities`) and
+  `tools/warthunder-logs-parser/output/warthunder-logs.json` (latest full snapshot with metadata
+  and raw entries). `wt_log_identities` is rebuilt from non-rejection log events with an
+  affected WT UID: latest observed nickname only (no nickname history), first/last seen, event
+  count, action counts, and squadrons. Applicant rejections are excluded.
 - **Data browser:** `/warthunder/logs` shows coverage metadata, action counts, filterable and
   paginated logs (squadron, event type, member match, search), and raw JSON details. Admin and
   affected WT UIDs are joined read-only to member-core `warthunder_accounts.wt_id`; only exact
@@ -645,7 +648,8 @@ members, and role changes.
   identities (even when the affected UID exists in member-core), and are excluded from
   matched/unmatched member counts. On 2026-12-30 the full 7BOW logs matched 149 distinct
   affected WT UIDs / 344 non-rejection events exactly, with all admin events linked to their
-  member accounts.
+  member accounts. `/warthunder/log-identities` lists the `wt_log_identities` projection with
+  matched/unmatched filtering; applicant rejections are excluded.
 
 Live baseline on 2026-12-30 (anonymous `info_only`): 380 logs total — 7BOW 300, 7BOWs 46,
 7BOWr 34; all returned entries were `info_changed` until member tokens are configured.

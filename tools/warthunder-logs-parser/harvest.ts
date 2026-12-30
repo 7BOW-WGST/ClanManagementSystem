@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseLogsArgs } from './cli'
 import { loadConfig, type LogsConfig } from './config'
-import { openLogsDatabase, upsertClanLog } from './db'
+import { openLogsDatabase, rebuildWtLogIdentities, upsertClanLog } from './db'
 import { SQUADRONS, type SquadronCode, type SquadronTarget } from './squadrons'
 import {
   fetchLogsPage,
@@ -388,6 +388,7 @@ export async function harvestLogs(
         upsertClanLog(db, log, finishedAt, runId)
       }
     }
+    rebuildWtLogIdentities(db, finishedAt)
     return runId
   })
   const runId = write()

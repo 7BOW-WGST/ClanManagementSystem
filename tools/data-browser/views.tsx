@@ -19,6 +19,9 @@ import type {
   SqbSnapshot,
   WarthunderLogCounts,
   WarthunderLogFilters,
+  WarthunderLogIdentity,
+  WarthunderLogIdentityCounts,
+  WarthunderLogIdentityFilters,
   WarthunderLogMatchCounts,
   WarthunderLogMember,
   WarthunderLogRecord,
@@ -2380,10 +2383,13 @@ export const WarthunderLogsPage: FC<{
     <Layout title="War Thunder squadron logs" active="warthunder-logs">
       <div class="mb-3">
         <h1 class="h3 mb-1">War Thunder squadron logs</h1>
-        <p class="text-muted mb-0">
+        <p class="text-muted mb-2">
           ThunderAPI squadron log snapshots for 7BOW, 7BOWs, and 7BOWr, focused on
           kick/leave, accepted members, and role changes. Read-only.
         </p>
+        <a class="btn btn-sm btn-outline-primary" href="/warthunder/log-identities">
+          Browse WT log identities
+        </a>
       </div>
 
       {props.state.status === 'missing' ? (
@@ -2780,6 +2786,258 @@ export const WarthunderLogsPage: FC<{
 
               {props.totalPages > 1 ? (
                 <nav class="mt-3" aria-label="Log pages">
+                  <ul class="pagination pagination-sm mb-0">
+                    <li class={`page-item${props.page <= 1 ? ' disabled' : ''}`}>
+                      <a class="page-link" href={buildHref(Math.max(1, props.page - 1))}>
+                        Previous
+                      </a>
+                    </li>
+                    <li class="page-item disabled">
+                      <span class="page-link">
+                        Page {props.page} of {props.totalPages}
+                      </span>
+                    </li>
+                    <li class={`page-item${props.page >= props.totalPages ? ' disabled' : ''}`}>
+                      <a
+                        class="page-link"
+                        href={buildHref(Math.min(props.totalPages, props.page + 1))}
+                      >
+                        Next
+                      </a>
+                    </li>
+                  </ul>
+                </nav>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </Layout>
+  )
+}
+
+function identityActionText(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return value
+    }
+    return Object.entries(parsed as Record<string, unknown>)
+      .map(([key, count]) => `${key}=${String(count)}`)
+      .join(', ')
+  } catch {
+    return value
+  }
+}
+
+function identityClansText(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) {
+      return value
+    }
+    return parsed.map((item) => String(item)).join(', ')
+  } catch {
+    return value
+  }
+}
+
+export const WarthunderLogIdentitiesPage: FC<{
+  state: SourceResult<WarthunderLogIdentity[]>
+  identities: WarthunderLogIdentity[]
+  counts: WarthunderLogIdentityCounts
+  filteredCount: number
+  page: number
+  totalPages: number
+  pageSize: number
+  filters: WarthunderLogIdentityFilters
+  memberByWtId: ReadonlyMap<string, WarthunderLogMember>
+  memberMatchNotice: string | null
+}> = (props) => {
+  const buildHref = (pageNumber: number): string => {
+    const params = new URLSearchParams()
+    if (props.filters.query !== '') params.set('q', props.filters.query)
+    if (props.filters.clan !== '') params.set('clan', props.filters.clan)
+    if (props.filters.match !== '') params.set('match', props.filters.match)
+    if (pageNumber > 1) params.set('page', String(pageNumber))
+    const query = params.toString()
+    return query === '' ? '/warthunder/log-identities' : `/warthunder/log-identities?${query}`
+  }
+  const startNumber = props.filteredCount === 0 ? 0 : (props.page - 1) * props.pageSize + 1
+  const endNumber = Math.min(props.page * props.pageSize, props.filteredCount)
+
+  return (
+    <Layout title="War Thunder log identities" active="warthunder-logs">
+      <div class="mb-3">
+        <h1 class="h3 mb-1">War Thunder log identities</h1>
+        <p class="text-muted mb-2">
+          WT-only identities observed on non-rejection squadron log events. Applicant rejections
+          are excluded and no nickname history is tracked. Read-only.
+        </p>
+        <a class="btn btn-sm btn-outline-primary" href="/warthunder/logs">
+          Back to squadron logs
+        </a>
+      </div>
+
+      {props.state.status === 'missing' ? (
+        <MissingSource
+          message="The War Thunder logs cache has not been generated yet."
+          location="tools/warthunder-logs-parser"
+          commands={['bun run harvest']}
+        />
+      ) : props.state.status === 'error' ? (
+        <ErrorAlert message={props.state.message} />
+      ) : (
+        <div>
+          {props.memberMatchNotice === null ? null : (
+            <div class="alert alert-secondary small py-2">{props.memberMatchNotice}</div>
+          )}
+          <div class="card mb-3">
+            <div class="card-body">
+              <p class="mb-2">
+                <span class="badge text-bg-secondary">total {props.counts.total}</span>{' '}
+                <span class="badge text-bg-success">matched {props.counts.matched}</span>{' '}
+                <span class="badge text-bg-warning">unmatched {props.counts.unmatched}</span>{' '}
+                <span class="small text-muted">
+                  member links use exact War Thunder UID matching only
+                </span>
+              </p>
+              <form class="row g-2 align-items-end" method="get" action="/warthunder/log-identities">
+                <div class="col-sm-3 col-lg-2">
+                  <label class="form-label small" for="wt-identity-clan">
+                    Squadron
+                  </label>
+                  <select class="form-select" id="wt-identity-clan" name="clan">
+                    <option value="" selected={props.filters.clan === ''}>
+                      all
+                    </option>
+                    <option value="7BOW" selected={props.filters.clan === '7BOW'}>
+                      7BOW
+                    </option>
+                    <option value="7BOWs" selected={props.filters.clan === '7BOWs'}>
+                      7BOWs
+                    </option>
+                    <option value="7BOWr" selected={props.filters.clan === '7BOWr'}>
+                      7BOWr
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-4 col-lg-2">
+                  <label class="form-label small" for="wt-identity-match">
+                    Member match
+                  </label>
+                  <select class="form-select" id="wt-identity-match" name="match">
+                    <option value="" selected={props.filters.match === ''}>
+                      all
+                    </option>
+                    <option value="matched" selected={props.filters.match === 'matched'}>
+                      matched
+                    </option>
+                    <option value="unmatched" selected={props.filters.match === 'unmatched'}>
+                      unmatched
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-5 col-lg-6">
+                  <label class="form-label small" for="wt-identity-q">
+                    Search
+                  </label>
+                  <input
+                    class="form-control"
+                    id="wt-identity-q"
+                    type="search"
+                    name="q"
+                    value={props.filters.query}
+                    placeholder="WT UID, latest nickname, member, action"
+                  />
+                </div>
+                <div class="col-lg-2 d-flex gap-2">
+                  <button class="btn btn-primary" type="submit">
+                    Filter
+                  </button>
+                  <a class="btn btn-outline-secondary" href="/warthunder/log-identities">
+                    Reset
+                  </a>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body">
+              <p class="small text-muted">
+                Showing {startNumber}&ndash;{endNumber} of {props.filteredCount} matching
+                identit{props.filteredCount === 1 ? 'y' : 'ies'}
+              </p>
+              {props.identities.length === 0 ? (
+                <p class="text-muted mb-0">
+                  {props.counts.total === 0
+                    ? 'No WT log identities recorded yet.'
+                    : 'No identities match these filters.'}
+                </p>
+              ) : (
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">WT UID</th>
+                        <th scope="col">Latest nickname</th>
+                        <th scope="col">Member</th>
+                        <th scope="col">Events</th>
+                        <th scope="col">Action counts</th>
+                        <th scope="col">Squadrons</th>
+                        <th scope="col">First seen</th>
+                        <th scope="col">Last seen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.identities.map((identity) => {
+                        const member = props.memberByWtId.get(identity.wt_id) ?? null
+                        return (
+                          <tr>
+                            <td>
+                              <code>{identity.wt_id}</code>
+                            </td>
+                            <td>
+                              {identity.latest_nickname ?? 'n/a'}
+                              {identity.latest_nickname_at === null ? null : (
+                                <div class="small text-muted">
+                                  {formatTimestamp(identity.latest_nickname_at)}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              {member === null ? (
+                                <span>
+                                  <span class="badge text-bg-warning me-1">unmatched</span>
+                                  <span class="small text-muted">not in member database</span>
+                                </span>
+                              ) : (
+                                <span>
+                                  <a href={`/members/${member.member_id}`}>
+                                    #{member.member_id} {member.nickname}
+                                  </a>
+                                  {member.is_former ? (
+                                    <span class="badge text-bg-secondary ms-1">former</span>
+                                  ) : null}
+                                </span>
+                              )}
+                            </td>
+                            <td>{identity.event_count}</td>
+                            <td class="small">{identityActionText(identity.action_counts_json)}</td>
+                            <td class="small">{identityClansText(identity.clans_json)}</td>
+                            <td class="small">{formatTimestamp(identity.first_seen_at)}</td>
+                            <td class="small">{formatTimestamp(identity.last_seen_at)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {props.totalPages > 1 ? (
+                <nav class="mt-3" aria-label="Identity pages">
                   <ul class="pagination pagination-sm mb-0">
                     <li class={`page-item${props.page <= 1 ? ' disabled' : ''}`}>
                       <a class="page-link" href={buildHref(Math.max(1, props.page - 1))}>

@@ -99,6 +99,10 @@ async function main(): Promise<void> {
       .query<{ count: number }, []>('SELECT COUNT(*) AS count FROM clan_logs')
       .get()
     console.log(`Stored logs: ${totalStored?.count ?? 0}`)
+    const totalIdentities = db
+      .query<{ count: number }, []>('SELECT COUNT(*) AS count FROM wt_log_identities')
+      .get()
+    console.log(`Stored WT log identities (non-rejection affected users): ${totalIdentities?.count ?? 0}`)
     const recent = db
       .query<ClanLogRow, [number]>(
         `SELECT * FROM clan_logs

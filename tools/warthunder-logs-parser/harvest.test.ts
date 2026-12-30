@@ -310,6 +310,69 @@ describe('harvestLogs', () => {
     }
   })
 
+  test('rebuilds WT log identities excluding applicant rejections and keeps latest nickname only', async () => {
+    const db = openLogsDatabase(':memory:')
+    try {
+      await harvestLogs(db, testConfig({ pageLimit: 10 }), {
+        now: () => new Date('2026-12-30T12:00:00.000Z'),
+        fetchPage: async (target): Promise<ThunderLogsPage> => {
+          if (target.code !== '7BOW') return { lastLog: 'x', logs: [] }
+          return {
+            lastLog: null,
+            logs: [
+              log(300, 1, 'Accept membership request', {
+                affected: { id: '10', nickname: 'NewName' },
+              }),
+              log(200, 2, 'Role change', {
+                affected: { id: '10', nickname: 'OldName' },
+                roleChange: { old: 'Private', new: 'Officer' },
+              }),
+              log(250, 0, 'Kick user/Leave', {
+                admin: { id: '1', nickname: 'Leader' },
+                affected: { id: '20', nickname: 'Leaver' },
+              }),
+              log(400, 3, 'Rejected membership request', {
+                affected: { id: '10', nickname: 'ApplicantName' },
+                comment: 'no',
+              }),
+            ],
+          }
+        },
+      })
+      const rows = db
+        .query<
+          {
+            wt_id: string
+            latest_nickname: string
+            latest_nickname_at: string
+            first_seen_at: string
+            last_seen_at: string
+            event_count: number
+            action_counts_json: string
+            clans_json: string
+          },
+          []
+        >('SELECT * FROM wt_log_identities ORDER BY wt_id ASC')
+        .all()
+      expect(rows.map((row) => row.wt_id)).toEqual(['10', '20'])
+      const first = rows[0]
+      expect(first?.latest_nickname).toBe('NewName')
+      expect(first?.latest_nickname_at).toBe('1970-01-01T00:05:00.000Z')
+      expect(first?.event_count).toBe(2)
+      expect(JSON.parse(first?.action_counts_json ?? '{}')).toEqual({
+        member_accepted: 1,
+        role_changed: 1,
+      })
+      expect(JSON.parse(first?.clans_json ?? '[]')).toEqual(['7BOW'])
+      // Applicant rejection at timestamp 400 must not overwrite nickname or add an event.
+      expect(first?.last_seen_at).toBe('1970-01-01T00:05:00.000Z')
+      expect(rows[1]?.latest_nickname).toBe('Leaver')
+      expect(rows[1]?.event_count).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
   test('continues past a short page while last_log advances', async () => {
     const db = openLogsDatabase(':memory:')
     try {
