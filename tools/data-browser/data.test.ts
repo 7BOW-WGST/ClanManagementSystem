@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, writeFileSync } from 'node:fs'
 import {
   countDiscordMessages,
+  countWarthunderLogEvents,
   filterDiscordMessages,
+  filterWarthunderLogs,
   getMemberDetail,
   listMembers,
   loadDiscordMessages,
@@ -11,6 +13,7 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogs,
   loadWarthunderSnapshot,
   loadWarthunderStatus,
   resolveMemberJoinedAt,
@@ -25,6 +28,7 @@ import {
   writeMemberDb,
   writeSqbDb,
   writeWarthunderJson,
+  writeWarthunderLogsDb,
   writeWarthunderStatusDb,
 } from './fixtures'
 
@@ -410,6 +414,53 @@ describe('loading War Thunder status and SQB databases', () => {
   })
 })
 
+describe('loading War Thunder logs cache', () => {
+  test('loads harvest metadata and logs, and filters by clan/type/query', () => {
+    const paths = tempPaths()
+    writeWarthunderLogsDb(paths.warthunderLogsDbPath)
+
+    const logs = expectOk(loadWarthunderLogs(paths))
+    expect(logs.latestRun?.id).toBe(1)
+    expect(logs.latestRun?.warnings).toEqual(['7BOWs: info_only coverage'])
+    expect(logs.squadrons.map((item) => item.code)).toEqual(['7BOW', '7BOWs'])
+    expect(logs.squadrons[0]?.auth_mode).toBe('member_token')
+    expect(logs.squadrons[0]?.action_counts.member_kicked).toBe(1)
+    expect(logs.logs).toHaveLength(4)
+
+    const counts = countWarthunderLogEvents(logs.logs)
+    expect(counts).toMatchObject({
+      total: 4,
+      member_kicked: 1,
+      member_accepted: 1,
+      role_changed: 1,
+      info_changed: 1,
+      member_left: 0,
+    })
+
+    expect(
+      filterWarthunderLogs(logs.logs, { query: '', clan: '', type: 'kick_or_leave' }).map(
+        (log) => log.event_type,
+      ),
+    ).toEqual(['member_kicked'])
+    expect(
+      filterWarthunderLogs(logs.logs, { query: 'recruit', clan: '7BOW', type: '' }).map(
+        (log) => log.event_type,
+      ),
+    ).toEqual(['member_accepted', 'role_changed'])
+    expect(
+      filterWarthunderLogs(logs.logs, { query: '', clan: '7BOWs', type: '' }).map(
+        (log) => log.event_type,
+      ),
+    ).toEqual(['info_changed'])
+    expect(
+      filterWarthunderLogs(logs.logs, { query: 'officer', clan: '', type: 'role_changed' }),
+    ).toHaveLength(1)
+
+    const missing = tempPaths()
+    expect(loadWarthunderLogs(missing).status).toBe('missing')
+  })
+})
+
 describe('default data paths', () => {
   test('point at the sibling harvest tool outputs', async () => {
     const { defaultDataPaths } = await import('./data')
@@ -427,6 +478,9 @@ describe('default data paths', () => {
     )
     expect(defaultDataPaths.warthunderStatusDbPath.replaceAll('\\', '/')).toEndWith(
       '/tools/warthunder-status-parser/output/warthunder-status.sqlite',
+    )
+    expect(defaultDataPaths.warthunderLogsDbPath.replaceAll('\\', '/')).toEndWith(
+      '/tools/warthunder-logs-parser/cache/warthunder-logs.sqlite',
     )
     expect(defaultDataPaths.sqbDbPath.replaceAll('\\', '/')).toEndWith(
       '/tools/sqb-parser/output/sqb.sqlite',

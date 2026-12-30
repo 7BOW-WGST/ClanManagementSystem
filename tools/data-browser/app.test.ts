@@ -10,6 +10,7 @@ import {
   writeMemberDb,
   writeSqbDb,
   writeWarthunderJson,
+  writeWarthunderLogsDb,
   writeWarthunderStatusDb,
 } from './fixtures'
 
@@ -29,6 +30,7 @@ function populatedPaths(): DataPaths {
   writeDiscordEventCache(temp.paths.discordEventCachePath)
   writeWarthunderJson(temp.paths.warthunderAccountsPath)
   writeWarthunderStatusDb(temp.paths.warthunderStatusDbPath)
+  writeWarthunderLogsDb(temp.paths.warthunderLogsDbPath)
   writeSqbDb(temp.paths.sqbDbPath)
   return temp.paths
 }
@@ -56,6 +58,7 @@ describe('overview', () => {
     expect(html).toContain('Browse War Thunder snapshot')
     expect(html).toContain('Browse status monitor')
     expect(html).toContain('Browse SQB tracker')
+    expect(html).toContain('Browse squadron logs')
     expect(html).toContain('<strong>2</strong> members')
   })
 
@@ -72,6 +75,7 @@ describe('overview', () => {
     expect(html).toContain('bun run harvest')
     expect(html).toContain('tools/warthunder-status-parser')
     expect(html).toContain('tools/sqb-parser')
+    expect(html).toContain('tools/warthunder-logs-parser')
   })
 })
 
@@ -271,6 +275,48 @@ describe('War Thunder status and SQB pages', () => {
   })
 })
 
+describe('War Thunder squadron logs page', () => {
+  test('renders coverage metadata, logs, filters, and raw details', async () => {
+    const app = createApp(populatedPaths())
+
+    const all = await app.request('/warthunder/logs')
+    const allHtml = await all.text()
+    expect(all.status).toBe(200)
+    expect(allHtml).toContain('War Thunder squadron logs')
+    expect(allHtml).toContain('member_token')
+    expect(allHtml).toContain('info_only')
+    expect(allHtml).toContain('Member kicked')
+    expect(allHtml).toContain('Member accepted')
+    expect(allHtml).toContain('Role changed')
+    expect(allHtml).toContain('Leader')
+    expect(allHtml).toContain('Kicked')
+    expect(allHtml).toContain('Private')
+    expect(allHtml).toContain('Officer')
+    expect(allHtml).toContain('raw JSON')
+    expect(allHtml).toContain('of 4 matching log(s)')
+
+    const kicked = await app.request('/warthunder/logs?type=kick_or_leave')
+    const kickedHtml = await kicked.text()
+    expect(kicked.status).toBe(200)
+    expect(kickedHtml).toContain('Kicked')
+    expect(kickedHtml).toContain('of 1 matching log(s)')
+    expect(kickedHtml).not.toContain('Recruit')
+
+    const accepted = await app.request('/warthunder/logs?type=member_accepted&q=recruit')
+    const acceptedHtml = await accepted.text()
+    expect(acceptedHtml).toContain('Accept membership request')
+    expect(acceptedHtml).not.toContain('Kicked')
+
+    const role = await app.request('/warthunder/logs?clan=7BOW&type=role_changed')
+    const roleHtml = await role.text()
+    expect(roleHtml).toContain('Role changed')
+    expect(roleHtml).not.toContain('SquadLeader')
+
+    const none = await app.request('/warthunder/logs?q=no-such-entry')
+    expect(await none.text()).toContain('No logs match these filters.')
+  })
+})
+
 describe('missing and unreadable sources', () => {
   test('renders guidance instead of failing when sources are absent', async () => {
     const app = createApp(missingPaths())
@@ -310,6 +356,12 @@ describe('missing and unreadable sources', () => {
     const sqbHtml = await sqb.text()
     expect(sqbHtml).toContain('SQB database has not been generated yet')
     expect(sqbHtml).toContain('bun run monitor')
+
+    const logs = await app.request('/warthunder/logs')
+    expect(logs.status).toBe(200)
+    const logsHtml = await logs.text()
+    expect(logsHtml).toContain('War Thunder logs cache has not been generated yet')
+    expect(logsHtml).toContain('bun run harvest')
   })
 
   test('renders an error state for malformed snapshot JSON', async () => {

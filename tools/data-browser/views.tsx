@@ -13,6 +13,10 @@ import type {
   MemberWarthunderAccount,
   SourceResult,
   SqbSnapshot,
+  WarthunderLogCounts,
+  WarthunderLogFilters,
+  WarthunderLogRecord,
+  WarthunderLogsSnapshot,
   WarthunderSnapshot,
   WarthunderStatusSnapshot,
 } from './data'
@@ -24,6 +28,7 @@ type NavKey =
   | 'discord-messages'
   | 'warthunder'
   | 'warthunder-status'
+  | 'warthunder-logs'
   | 'sqb'
 
 const navItems: Array<{ href: string; label: string; key: NavKey }> = [
@@ -33,6 +38,7 @@ const navItems: Array<{ href: string; label: string; key: NavKey }> = [
   { href: '/discord/messages', label: 'Discord messages', key: 'discord-messages' },
   { href: '/warthunder', label: 'War Thunder', key: 'warthunder' },
   { href: '/warthunder/status', label: 'WT status', key: 'warthunder-status' },
+  { href: '/warthunder/logs', label: 'WT logs', key: 'warthunder-logs' },
   { href: '/sqb', label: 'SQB', key: 'sqb' },
 ]
 
@@ -127,6 +133,7 @@ export const OverviewPage: FC<{
   warthunder: SourceResult<WarthunderSnapshot>
   status: SourceResult<WarthunderStatusSnapshot>
   sqb: SourceResult<SqbSnapshot>
+  logs: SourceResult<WarthunderLogsSnapshot>
 }> = (props) => (
   <Layout title="Overview" active="overview">
     <div class="mb-4">
@@ -280,7 +287,7 @@ export const OverviewPage: FC<{
     </div>
 
     <div class="row g-3 mt-1">
-      <div class="col-lg-6">
+      <div class="col-lg-4">
         <div class="card h-100">
           <div class="card-body d-flex flex-column">
             <h2 class="h5 card-title">War Thunder status monitor</h2>
@@ -325,7 +332,7 @@ export const OverviewPage: FC<{
         </div>
       </div>
 
-      <div class="col-lg-6">
+      <div class="col-lg-4">
         <div class="card h-100">
           <div class="card-body d-flex flex-column">
             <h2 class="h5 card-title">SQB battle tracker</h2>
@@ -365,6 +372,52 @@ export const OverviewPage: FC<{
             ) : (
               <div class="flex-grow-1">
                 <ErrorAlert message={props.sqb.message} />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-body d-flex flex-column">
+            <h2 class="h5 card-title">War Thunder squadron logs</h2>
+            <p class="text-muted small">
+              <code>tools/warthunder-logs-parser/cache/warthunder-logs.sqlite</code>
+            </p>
+            {props.logs.status === 'ok' ? (
+              <div class="flex-grow-1">
+                <p class="mb-1">
+                  <strong>{props.logs.data.logs.length}</strong> logs stored,{' '}
+                  <strong>{props.logs.data.squadrons.length}</strong> squadrons
+                </p>
+                <p class="mb-1">
+                  <strong>{props.logs.data.squadrons.filter((item) => item.auth_mode === 'member_token').length}</strong>{' '}
+                  with member tokens
+                </p>
+                <p class="mb-0 small text-muted">
+                  Latest harvest:{' '}
+                  {props.logs.data.latestRun === null
+                    ? 'none'
+                    : `#${props.logs.data.latestRun.id} ${props.logs.data.latestRun.ok === 1 ? 'ok' : 'FAILED'} at ${formatTimestamp(props.logs.data.latestRun.finished_at)}`}
+                </p>
+                <a class="btn btn-sm btn-outline-primary mt-3" href="/warthunder/logs">
+                  Browse squadron logs
+                </a>
+              </div>
+            ) : props.logs.status === 'missing' ? (
+              <div class="flex-grow-1">
+                <p class="text-muted mb-2">Not harvested yet.</p>
+                <p class="small text-muted mb-1">
+                  Run in <code>tools/warthunder-logs-parser</code>:
+                </p>
+                <pre class="bg-light border rounded p-2 small mb-0">
+                  <code>bun run harvest</code>
+                </pre>
+              </div>
+            ) : (
+              <div class="flex-grow-1">
+                <ErrorAlert message={props.logs.message} />
               </div>
             )}
           </div>
@@ -2241,5 +2294,431 @@ const SqbContent: FC<{ data: SqbSnapshot }> = (props) => {
         </div>
       </div>
     </div>
+  )
+}
+
+const logEventBadgeClass: Record<string, string> = {
+  member_left: 'text-bg-warning',
+  member_kicked: 'text-bg-danger',
+  member_accepted: 'text-bg-success',
+  role_changed: 'text-bg-primary',
+  applicant_rejected: 'text-bg-dark',
+  info_changed: 'text-bg-secondary',
+  clan_created: 'text-bg-info',
+  other: 'text-bg-light',
+}
+
+const logEventLabels: Record<string, string> = {
+  member_left: 'Member left',
+  member_kicked: 'Member kicked',
+  member_accepted: 'Member accepted',
+  role_changed: 'Role changed',
+  applicant_rejected: 'Applicant rejected',
+  info_changed: 'Squadron info changed',
+  clan_created: 'Squadron created',
+  other: 'Other',
+}
+
+function logEventLabel(eventType: string): string {
+  return logEventLabels[eventType] ?? eventType
+}
+
+function logEventBadge(eventType: string): string {
+  return logEventBadgeClass[eventType] ?? 'text-bg-light'
+}
+
+function logDetailsText(detailsJson: string): string {
+  if (detailsJson === '{}' || detailsJson === '') {
+    return 'n/a'
+  }
+  try {
+    const parsed: unknown = JSON.parse(detailsJson)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return detailsJson
+    }
+    return Object.entries(parsed as Record<string, unknown>)
+      .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+      .join(', ')
+  } catch {
+    return detailsJson
+  }
+}
+
+export const WarthunderLogsPage: FC<{
+  state: SourceResult<WarthunderLogsSnapshot>
+  logs: WarthunderLogRecord[]
+  counts: WarthunderLogCounts
+  filteredCount: number
+  page: number
+  totalPages: number
+  pageSize: number
+  filters: WarthunderLogFilters
+}> = (props) => {
+  const buildHref = (pageNumber: number): string => {
+    const params = new URLSearchParams()
+    if (props.filters.query !== '') params.set('q', props.filters.query)
+    if (props.filters.clan !== '') params.set('clan', props.filters.clan)
+    if (props.filters.type !== '') params.set('type', props.filters.type)
+    if (pageNumber > 1) params.set('page', String(pageNumber))
+    const query = params.toString()
+    return query === '' ? '/warthunder/logs' : `/warthunder/logs?${query}`
+  }
+  const startNumber = props.filteredCount === 0 ? 0 : (props.page - 1) * props.pageSize + 1
+  const endNumber = Math.min(props.page * props.pageSize, props.filteredCount)
+
+  return (
+    <Layout title="War Thunder squadron logs" active="warthunder-logs">
+      <div class="mb-3">
+        <h1 class="h3 mb-1">War Thunder squadron logs</h1>
+        <p class="text-muted mb-0">
+          ThunderAPI squadron log snapshots for 7BOW, 7BOWs, and 7BOWr, focused on
+          kick/leave, accepted members, and role changes. Read-only.
+        </p>
+      </div>
+
+      {props.state.status === 'missing' ? (
+        <MissingSource
+          message="The War Thunder logs cache has not been generated yet."
+          location="tools/warthunder-logs-parser"
+          commands={['bun run harvest']}
+        />
+      ) : props.state.status === 'error' ? (
+        <ErrorAlert message={props.state.message} />
+      ) : (
+        <div>
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Latest harvest</h2>
+              {props.state.data.latestRun === null ? (
+                <p class="text-muted mb-0">No harvests recorded yet.</p>
+              ) : (
+                <div>
+                  <p class="mb-2">
+                    <span
+                      class={`badge ${props.state.data.latestRun.ok === 1 ? 'text-bg-success' : 'text-bg-danger'}`}
+                    >
+                      {props.state.data.latestRun.ok === 1 ? 'ok' : 'FAILED'}
+                    </span>{' '}
+                    <span class="badge text-bg-secondary">
+                      harvest #{props.state.data.latestRun.id}
+                    </span>{' '}
+                    <span class="badge text-bg-secondary">
+                      logs {props.state.data.latestRun.total_logs}
+                    </span>
+                  </p>
+                  <p class="mb-1 small">
+                    Started {formatTimestamp(props.state.data.latestRun.started_at)} &middot;
+                    finished {formatTimestamp(props.state.data.latestRun.finished_at)}
+                  </p>
+                  {props.state.data.latestRun.warnings.length > 0 ? (
+                    <ul class="small mb-0">
+                      {props.state.data.latestRun.warnings.map((warning) => (
+                        <li>{warning}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Squadron coverage</h2>
+              <p class="small text-muted">
+                ThunderAPI only exposes member kick/leave/accept/role logs when the request uses a
+                token for an account in that squadron. Without a member token the API returns only
+                squadron info/create logs (<code>info_only</code>).
+              </p>
+              <div class="table-responsive">
+                <table class={tableClass}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Squadron</th>
+                      <th scope="col">Fetch</th>
+                      <th scope="col">Auth coverage</th>
+                      <th scope="col">Pages</th>
+                      <th scope="col">Logs</th>
+                      <th scope="col">Newest</th>
+                      <th scope="col">Oldest</th>
+                      <th scope="col">Stop</th>
+                      <th scope="col">Action counts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.state.data.squadrons.map((squadron) => (
+                      <tr>
+                        <td>
+                          <strong>{squadron.code}</strong>{' '}
+                          <code class="small">{squadron.clan_id}</code>
+                        </td>
+                        <td>
+                          <span
+                            class={`badge ${squadron.fetch_status === 'ok' ? 'text-bg-success' : squadron.fetch_status === 'partial' ? 'text-bg-warning' : 'text-bg-danger'}`}
+                          >
+                            {squadron.fetch_status}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            class={`badge ${squadron.auth_mode === 'member_token' ? 'text-bg-primary' : 'text-bg-warning'}`}
+                          >
+                            {squadron.auth_mode}
+                          </span>
+                          {squadron.warning === null ? null : (
+                            <div class="small text-muted">{squadron.warning}</div>
+                          )}
+                          {squadron.error === null ? null : (
+                            <div class="small text-danger">{squadron.error}</div>
+                          )}
+                        </td>
+                        <td>{squadron.pages_fetched}</td>
+                        <td>{squadron.logs_fetched}</td>
+                        <td class="small">{formatTimestamp(squadron.newest_at)}</td>
+                        <td class="small">{formatTimestamp(squadron.oldest_at)}</td>
+                        <td class="small">{squadron.stop_reason ?? 'n/a'}</td>
+                        <td class="small">
+                          {Object.entries(squadron.action_counts).length === 0
+                            ? 'n/a'
+                            : Object.entries(squadron.action_counts)
+                                .map(([type, count]) => `${type}=${count}`)
+                                .join(', ')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Stored logs</h2>
+              <p class="mb-2">
+                <span class="badge text-bg-secondary">total {props.counts.total}</span>{' '}
+                <span class="badge text-bg-warning">left {props.counts.member_left}</span>{' '}
+                <span class="badge text-bg-danger">kicked {props.counts.member_kicked}</span>{' '}
+                <span class="badge text-bg-success">accepted {props.counts.member_accepted}</span>{' '}
+                <span class="badge text-bg-primary">role {props.counts.role_changed}</span>{' '}
+                <span class="badge text-bg-dark">rejected {props.counts.applicant_rejected}</span>{' '}
+                <span class="badge text-bg-secondary">info {props.counts.info_changed}</span>{' '}
+                <span class="badge text-bg-info">created {props.counts.clan_created}</span>{' '}
+                <span class="badge text-bg-light">other {props.counts.other}</span>
+              </p>
+              <form class="row g-2 align-items-end" method="get" action="/warthunder/logs">
+                <div class="col-sm-3 col-lg-2">
+                  <label class="form-label small" for="wt-log-clan">
+                    Squadron
+                  </label>
+                  <select class="form-select" id="wt-log-clan" name="clan">
+                    <option value="" selected={props.filters.clan === ''}>
+                      all
+                    </option>
+                    <option value="7BOW" selected={props.filters.clan === '7BOW'}>
+                      7BOW
+                    </option>
+                    <option value="7BOWs" selected={props.filters.clan === '7BOWs'}>
+                      7BOWs
+                    </option>
+                    <option value="7BOWr" selected={props.filters.clan === '7BOWr'}>
+                      7BOWr
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-4 col-lg-3">
+                  <label class="form-label small" for="wt-log-type">
+                    Event type
+                  </label>
+                  <select class="form-select" id="wt-log-type" name="type">
+                    <option value="" selected={props.filters.type === ''}>
+                      all
+                    </option>
+                    <option
+                      value="kick_or_leave"
+                      selected={props.filters.type === 'kick_or_leave'}
+                    >
+                      kick / leave (both)
+                    </option>
+                    <option
+                      value="member_kicked"
+                      selected={props.filters.type === 'member_kicked'}
+                    >
+                      member kicked
+                    </option>
+                    <option value="member_left" selected={props.filters.type === 'member_left'}>
+                      member left
+                    </option>
+                    <option
+                      value="member_accepted"
+                      selected={props.filters.type === 'member_accepted'}
+                    >
+                      member accepted
+                    </option>
+                    <option
+                      value="role_changed"
+                      selected={props.filters.type === 'role_changed'}
+                    >
+                      role changed
+                    </option>
+                    <option
+                      value="applicant_rejected"
+                      selected={props.filters.type === 'applicant_rejected'}
+                    >
+                      applicant rejected
+                    </option>
+                    <option
+                      value="info_changed"
+                      selected={props.filters.type === 'info_changed'}
+                    >
+                      squadron info changed
+                    </option>
+                    <option
+                      value="clan_created"
+                      selected={props.filters.type === 'clan_created'}
+                    >
+                      squadron created
+                    </option>
+                    <option value="other" selected={props.filters.type === 'other'}>
+                      other
+                    </option>
+                  </select>
+                </div>
+                <div class="col-sm-5 col-lg-5">
+                  <label class="form-label small" for="wt-log-q">
+                    Search
+                  </label>
+                  <input
+                    class="form-control"
+                    id="wt-log-q"
+                    type="search"
+                    name="q"
+                    value={props.filters.query}
+                    placeholder="Nickname, UID, role, reason, action"
+                  />
+                </div>
+                <div class="col-lg-2 d-flex gap-2">
+                  <button class="btn btn-primary" type="submit">
+                    Filter
+                  </button>
+                  <a class="btn btn-outline-secondary" href="/warthunder/logs">
+                    Reset
+                  </a>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body">
+              <p class="small text-muted">
+                Showing {startNumber}&ndash;{endNumber} of {props.filteredCount} matching log(s)
+              </p>
+              {props.logs.length === 0 ? (
+                <p class="text-muted mb-0">
+                  {props.counts.total === 0
+                    ? 'No logs recorded yet.'
+                    : 'No logs match these filters.'}
+                </p>
+              ) : (
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Squadron</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Admin</th>
+                        <th scope="col">Affected</th>
+                        <th scope="col">Details</th>
+                        <th scope="col">Raw</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.logs.map((log) => (
+                        <tr>
+                          <td class="small">{formatTimestamp(log.event_at)}</td>
+                          <td>
+                            <strong>{log.code}</strong>
+                          </td>
+                          <td>
+                            <span class={`badge ${logEventBadge(log.event_type)}`}>
+                              {logEventLabel(log.event_type)}
+                            </span>
+                            <div class="small text-muted">
+                              {log.action_detail} ({log.action_value})
+                            </div>
+                          </td>
+                          <td>
+                            {log.admin_nickname === null ? (
+                              <span class="text-muted">n/a</span>
+                            ) : (
+                              <span>
+                                {log.admin_nickname}{' '}
+                                <code class="small">{log.admin_id ?? ''}</code>
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {log.affected_nickname === null ? (
+                              <span class="text-muted">n/a</span>
+                            ) : (
+                              <span>
+                                {log.affected_nickname}{' '}
+                                <code class="small">{log.affected_id ?? ''}</code>
+                              </span>
+                            )}
+                          </td>
+                          <td class="small">
+                            {log.old_role !== null || log.new_role !== null ? (
+                              <div>
+                                role: {log.old_role ?? 'n/a'} &rarr; {log.new_role ?? 'n/a'}
+                              </div>
+                            ) : null}
+                            {log.comment === null ? null : <div>comment: {log.comment}</div>}
+                            <div>{logDetailsText(log.details_json)}</div>
+                          </td>
+                          <td class="small">
+                            <details>
+                              <summary>raw JSON</summary>
+                              <pre class="mb-0 small text-break">{log.raw_json}</pre>
+                            </details>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {props.totalPages > 1 ? (
+                <nav class="mt-3" aria-label="Log pages">
+                  <ul class="pagination pagination-sm mb-0">
+                    <li class={`page-item${props.page <= 1 ? ' disabled' : ''}`}>
+                      <a class="page-link" href={buildHref(Math.max(1, props.page - 1))}>
+                        Previous
+                      </a>
+                    </li>
+                    <li class="page-item disabled">
+                      <span class="page-link">
+                        Page {props.page} of {props.totalPages}
+                      </span>
+                    </li>
+                    <li class={`page-item${props.page >= props.totalPages ? ' disabled' : ''}`}>
+                      <a
+                        class="page-link"
+                        href={buildHref(Math.min(props.totalPages, props.page + 1))}
+                      >
+                        Next
+                      </a>
+                    </li>
+                  </ul>
+                </nav>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </Layout>
   )
 }

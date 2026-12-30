@@ -14,6 +14,7 @@ export function createTempPaths(): { dir: string; paths: DataPaths } {
       discordEventCachePath: join(dir, 'discord.sqlite'),
       warthunderAccountsPath: join(dir, 'warthunder-accounts.json'),
       warthunderStatusDbPath: join(dir, 'warthunder-status.sqlite'),
+      warthunderLogsDbPath: join(dir, 'warthunder-logs.sqlite'),
       sqbDbPath: join(dir, 'sqb.sqlite'),
     },
   }
@@ -1036,6 +1037,238 @@ export function writeSqbDb(path: string): void {
          '2026-12-30T14:02:00.000Z', 'thunderapi', 'observed_window', 'single_battle',
          'win', 1000, 990, -10, NULL, NULL, NULL, NULL, NULL, NULL)`,
     )
+  } finally {
+    db.close()
+  }
+}
+
+export function writeWarthunderLogsDb(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const db = new Database(path, { create: true })
+  try {
+    db.exec(`
+      CREATE TABLE harvest_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        total_logs INTEGER NOT NULL DEFAULT 0,
+        snapshot_path TEXT,
+        warnings_json TEXT NOT NULL DEFAULT '[]'
+      );
+      CREATE TABLE clan_fetch_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        harvest_run_id INTEGER NOT NULL,
+        clan_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        auth_mode TEXT NOT NULL,
+        fetch_status TEXT NOT NULL,
+        pages_fetched INTEGER NOT NULL DEFAULT 0,
+        logs_fetched INTEGER NOT NULL DEFAULT 0,
+        newest_at TEXT,
+        oldest_at TEXT,
+        first_mark TEXT,
+        last_mark TEXT,
+        stop_reason TEXT,
+        error TEXT,
+        warning TEXT,
+        action_counts_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE TABLE clan_logs (
+        log_key TEXT PRIMARY KEY,
+        clan_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        duplicate_index INTEGER NOT NULL DEFAULT 1,
+        timestamp INTEGER NOT NULL,
+        event_at TEXT NOT NULL,
+        action_value INTEGER NOT NULL,
+        action_detail TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        admin_id TEXT,
+        admin_nickname TEXT,
+        affected_id TEXT,
+        affected_nickname TEXT,
+        old_role TEXT,
+        new_role TEXT,
+        comment TEXT,
+        details_json TEXT NOT NULL DEFAULT '{}',
+        raw_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        last_harvest_run_id INTEGER NOT NULL
+      );
+    `)
+    db.run(
+      `INSERT INTO harvest_runs (id, started_at, finished_at, ok, total_logs, snapshot_path, warnings_json)
+       VALUES (1, '2026-12-30T16:00:00.000Z', '2026-12-30T16:00:10.000Z', 1, 4, 'output/warthunder-logs.json', ?)`,
+      [JSON.stringify(['7BOWs: info_only coverage'])],
+    )
+    db.run(
+      `INSERT INTO clan_fetch_runs (
+         harvest_run_id, clan_id, code, started_at, finished_at, auth_mode, fetch_status,
+         pages_fetched, logs_fetched, newest_at, oldest_at, first_mark, last_mark, stop_reason,
+         error, warning, action_counts_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        1,
+        '1039903',
+        '7BOW',
+        '2026-12-30T16:00:00.000Z',
+        '2026-12-30T16:00:10.000Z',
+        'member_token',
+        'ok',
+        1,
+        3,
+        '2026-12-30T15:00:00.000Z',
+        '2026-12-30T13:00:00.000Z',
+        'mark-1',
+        'mark-1',
+        'short_page',
+        null,
+        null,
+        JSON.stringify({ member_kicked: 1, member_accepted: 1, role_changed: 1 }),
+      ],
+    )
+    db.run(
+      `INSERT INTO clan_fetch_runs (
+         harvest_run_id, clan_id, code, started_at, finished_at, auth_mode, fetch_status,
+         pages_fetched, logs_fetched, newest_at, oldest_at, first_mark, last_mark, stop_reason,
+         error, warning, action_counts_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        1,
+        '1093515',
+        '7BOWs',
+        '2026-12-30T16:00:00.000Z',
+        '2026-12-30T16:00:10.000Z',
+        'info_only',
+        'ok',
+        1,
+        1,
+        '2026-12-30T12:00:00.000Z',
+        '2026-12-30T12:00:00.000Z',
+        'mark-s',
+        'mark-s',
+        'short_page',
+        null,
+        'info_only coverage',
+        JSON.stringify({ info_changed: 1 }),
+      ],
+    )
+    const logs = [
+      {
+        key: 'log-kicked',
+        code: '7BOW',
+        clan: '1039903',
+        ts: 1767106800,
+        iso: '2025-12-30T15:00:00.000Z',
+        value: 0,
+        detail: 'Kick user/Leave',
+        type: 'member_kicked',
+        adminId: '1',
+        adminNick: 'Leader',
+        affectedId: '4',
+        affectedNick: 'Kicked',
+        oldRole: null,
+        newRole: null,
+        comment: null,
+        details: '{}',
+        raw: '{"timestamp":1767106800,"action":{"value":0,"detail":"Kick user/Leave"}}',
+      },
+      {
+        key: 'log-accepted',
+        code: '7BOW',
+        clan: '1039903',
+        ts: 1767103200,
+        iso: '2025-12-30T14:00:00.000Z',
+        value: 1,
+        detail: 'Accept membership request',
+        type: 'member_accepted',
+        adminId: '1',
+        adminNick: 'Leader',
+        affectedId: '2',
+        affectedNick: 'Recruit',
+        oldRole: null,
+        newRole: null,
+        comment: null,
+        details: '{}',
+        raw: '{"timestamp":1767103200,"action":{"value":1,"detail":"Accept membership request"}}',
+      },
+      {
+        key: 'log-role',
+        code: '7BOW',
+        clan: '1039903',
+        ts: 1767099600,
+        iso: '2025-12-30T13:00:00.000Z',
+        value: 2,
+        detail: 'Role change',
+        type: 'role_changed',
+        adminId: '1',
+        adminNick: 'Leader',
+        affectedId: '2',
+        affectedNick: 'Recruit',
+        oldRole: 'Private',
+        newRole: 'Officer',
+        comment: null,
+        details: '{}',
+        raw: '{"timestamp":1767099600,"action":{"value":2,"detail":"Role change"}}',
+      },
+      {
+        key: 'log-info',
+        code: '7BOWs',
+        clan: '1093515',
+        ts: 1767096000,
+        iso: '2025-12-30T12:00:00.000Z',
+        value: 4,
+        detail: 'Squadron info changed',
+        type: 'info_changed',
+        adminId: '9',
+        adminNick: 'SquadLeader',
+        affectedId: null,
+        affectedNick: null,
+        oldRole: null,
+        newRole: null,
+        comment: null,
+        details: JSON.stringify({ tag: '7BOWs' }),
+        raw: '{"timestamp":1767096000,"action":{"value":4,"detail":"Squadron info changed"}}',
+      },
+    ]
+    for (const entry of logs) {
+      db.run(
+        `INSERT INTO clan_logs (
+           log_key, clan_id, code, fingerprint, duplicate_index, timestamp, event_at,
+           action_value, action_detail, event_type,
+           admin_id, admin_nickname, affected_id, affected_nickname,
+           old_role, new_role, comment, details_json, raw_json,
+           first_seen_at, last_seen_at, last_harvest_run_id
+         ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          entry.key,
+          entry.clan,
+          entry.code,
+          `fp-${entry.key}`,
+          entry.ts,
+          entry.iso,
+          entry.value,
+          entry.detail,
+          entry.type,
+          entry.adminId,
+          entry.adminNick,
+          entry.affectedId,
+          entry.affectedNick,
+          entry.oldRole,
+          entry.newRole,
+          entry.comment,
+          entry.details,
+          entry.raw,
+          '2026-12-30T16:00:10.000Z',
+          '2026-12-30T16:00:10.000Z',
+        ],
+      )
+    }
   } finally {
     db.close()
   }

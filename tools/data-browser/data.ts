@@ -8,6 +8,7 @@ export interface DataPaths {
   discordEventCachePath: string
   warthunderAccountsPath: string
   warthunderStatusDbPath: string
+  warthunderLogsDbPath: string
   sqbDbPath: string
 }
 
@@ -21,6 +22,10 @@ export const defaultDataPaths: DataPaths = {
   warthunderStatusDbPath: resolve(
     toolDir,
     '../warthunder-status-parser/output/warthunder-status.sqlite',
+  ),
+  warthunderLogsDbPath: resolve(
+    toolDir,
+    '../warthunder-logs-parser/cache/warthunder-logs.sqlite',
   ),
   sqbDbPath: resolve(toolDir, '../sqb-parser/output/sqb.sqlite'),
 }
@@ -1666,4 +1671,266 @@ export function loadSqbSnapshot(paths: DataPaths): SourceResult<SqbSnapshot> {
       pointChangeCount,
     }
   })
+}
+
+// ---- War Thunder logs harvester ----
+
+export interface WarthunderLogRun {
+  id: number
+  started_at: string
+  finished_at: string
+  ok: number
+  total_logs: number
+  snapshot_path: string | null
+  warnings: string[]
+}
+
+export interface WarthunderLogFetchMeta {
+  code: string
+  clan_id: string
+  auth_mode: string
+  fetch_status: string
+  pages_fetched: number
+  logs_fetched: number
+  newest_at: string | null
+  oldest_at: string | null
+  first_mark: string | null
+  last_mark: string | null
+  stop_reason: string | null
+  error: string | null
+  warning: string | null
+  action_counts: Record<string, number>
+}
+
+export interface WarthunderLogRecord {
+  log_key: string
+  clan_id: string
+  code: string
+  timestamp: number
+  event_at: string
+  action_value: number
+  action_detail: string
+  event_type: string
+  admin_id: string | null
+  admin_nickname: string | null
+  affected_id: string | null
+  affected_nickname: string | null
+  old_role: string | null
+  new_role: string | null
+  comment: string | null
+  details_json: string
+  raw_json: string
+  first_seen_at: string
+  last_seen_at: string
+}
+
+export interface WarthunderLogsSnapshot {
+  latestRun: WarthunderLogRun | null
+  squadrons: WarthunderLogFetchMeta[]
+  logs: WarthunderLogRecord[]
+}
+
+export interface WarthunderLogFilters {
+  query: string
+  clan: string
+  type: string
+}
+
+export interface WarthunderLogCounts {
+  total: number
+  member_left: number
+  member_kicked: number
+  member_accepted: number
+  role_changed: number
+  applicant_rejected: number
+  info_changed: number
+  clan_created: number
+  other: number
+}
+
+function parseCountsJson(value: string): Record<string, number> {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!isRecord(parsed)) {
+      return {}
+    }
+    const counts: Record<string, number> = {}
+    for (const [key, item] of Object.entries(parsed)) {
+      if (typeof item === 'number' && Number.isFinite(item)) {
+        counts[key] = item
+      }
+    }
+    return counts
+  } catch {
+    return {}
+  }
+}
+
+function parseWarningsJson(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    return parsed.filter((item): item is string => typeof item === 'string')
+  } catch {
+    return []
+  }
+}
+
+interface WarthunderLogRunRow {
+  id: number
+  started_at: string
+  finished_at: string
+  ok: number
+  total_logs: number
+  snapshot_path: string | null
+  warnings_json: string
+}
+
+interface WarthunderLogFetchMetaRow {
+  code: string
+  clan_id: string
+  auth_mode: string
+  fetch_status: string
+  pages_fetched: number
+  logs_fetched: number
+  newest_at: string | null
+  oldest_at: string | null
+  first_mark: string | null
+  last_mark: string | null
+  stop_reason: string | null
+  error: string | null
+  warning: string | null
+  action_counts_json: string
+}
+
+export function loadWarthunderLogs(paths: DataPaths): SourceResult<WarthunderLogsSnapshot> {
+  return withSqliteDb(paths.warthunderLogsDbPath, 'War Thunder logs cache', (db) => {
+    const runRow =
+      db
+        .query<WarthunderLogRunRow, []>('SELECT * FROM harvest_runs ORDER BY id DESC LIMIT 1')
+        .get() ?? null
+    const latestRun: WarthunderLogRun | null =
+      runRow === null
+        ? null
+        : {
+            id: runRow.id,
+            started_at: runRow.started_at,
+            finished_at: runRow.finished_at,
+            ok: runRow.ok,
+            total_logs: runRow.total_logs,
+            snapshot_path: runRow.snapshot_path,
+            warnings: parseWarningsJson(runRow.warnings_json),
+          }
+    const fetchRows =
+      latestRun === null
+        ? []
+        : db
+            .query<WarthunderLogFetchMetaRow, [number]>(
+              'SELECT * FROM clan_fetch_runs WHERE harvest_run_id = ? ORDER BY code ASC',
+            )
+            .all(latestRun.id)
+    const squadrons: WarthunderLogFetchMeta[] = fetchRows.map((row) => ({
+      code: row.code,
+      clan_id: row.clan_id,
+      auth_mode: row.auth_mode,
+      fetch_status: row.fetch_status,
+      pages_fetched: row.pages_fetched,
+      logs_fetched: row.logs_fetched,
+      newest_at: row.newest_at,
+      oldest_at: row.oldest_at,
+      first_mark: row.first_mark,
+      last_mark: row.last_mark,
+      stop_reason: row.stop_reason,
+      error: row.error,
+      warning: row.warning,
+      action_counts: parseCountsJson(row.action_counts_json),
+    }))
+    const logs = db
+      .query<WarthunderLogRecord, []>(
+        `SELECT log_key, clan_id, code, timestamp, event_at, action_value, action_detail,
+                event_type, admin_id, admin_nickname, affected_id, affected_nickname,
+                old_role, new_role, comment, details_json, raw_json,
+                first_seen_at, last_seen_at
+         FROM clan_logs
+         ORDER BY timestamp DESC, log_key ASC`,
+      )
+      .all()
+    return { latestRun, squadrons, logs }
+  })
+}
+
+export function filterWarthunderLogs(
+  logs: readonly WarthunderLogRecord[],
+  filters: WarthunderLogFilters,
+): WarthunderLogRecord[] {
+  const query = filters.query.trim().toLowerCase()
+  const clan = filters.clan.trim()
+  const type = filters.type.trim()
+
+  return logs.filter((log) => {
+    if (clan !== '' && log.code !== clan && log.clan_id !== clan) {
+      return false
+    }
+    if (type === 'kick_or_leave') {
+      if (log.event_type !== 'member_left' && log.event_type !== 'member_kicked') {
+        return false
+      }
+    } else if (type !== '' && log.event_type !== type) {
+      return false
+    }
+    if (query === '') {
+      return true
+    }
+    const parts: string[] = [
+      log.code,
+      log.clan_id,
+      log.event_type,
+      log.action_detail,
+      log.event_at,
+    ]
+    if (log.admin_id !== null) parts.push(log.admin_id)
+    if (log.admin_nickname !== null) parts.push(log.admin_nickname)
+    if (log.affected_id !== null) parts.push(log.affected_id)
+    if (log.affected_nickname !== null) parts.push(log.affected_nickname)
+    if (log.old_role !== null) parts.push(log.old_role)
+    if (log.new_role !== null) parts.push(log.new_role)
+    if (log.comment !== null) parts.push(log.comment)
+    if (log.details_json !== '{}') parts.push(log.details_json)
+    if (log.raw_json !== '') parts.push(log.raw_json)
+    return parts.join('\n').toLowerCase().includes(query)
+  })
+}
+
+export function countWarthunderLogEvents(
+  logs: readonly WarthunderLogRecord[],
+): WarthunderLogCounts {
+  const counts: WarthunderLogCounts = {
+    total: logs.length,
+    member_left: 0,
+    member_kicked: 0,
+    member_accepted: 0,
+    role_changed: 0,
+    applicant_rejected: 0,
+    info_changed: 0,
+    clan_created: 0,
+    other: 0,
+  }
+  for (const log of logs) {
+    switch (log.event_type) {
+      case 'member_left':
+      case 'member_kicked':
+      case 'member_accepted':
+      case 'role_changed':
+      case 'applicant_rejected':
+      case 'info_changed':
+      case 'clan_created':
+        counts[log.event_type] += 1
+        break
+      default:
+        counts.other += 1
+    }
+  }
+  return counts
 }

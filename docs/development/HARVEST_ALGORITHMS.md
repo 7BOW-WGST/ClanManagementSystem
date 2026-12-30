@@ -598,6 +598,47 @@ Initial live baseline on 2026-12-27: 7BOW leaderboard `pos=101`, rating `29057`,
 `tools/sqb-parser/output/sqb-events.jsonl` (append-only): `sqb_event` records (with embedded
 `battles`) and `opponent_resolved` follow-ups (`event` or `leaderboard_observation` scope).
 
+### 12.3 Squadron log snapshots (`warthunder-logs-parser`)
+
+Tool: `tools/warthunder-logs-parser`. Snapshots ThunderAPI squadron logs for `7BOW`
+(`1039903`), `7BOWs` (`1093515`), and `7BOWr` (`1060763`), focused on kick/leave, accepted
+members, and role changes.
+
+- **Endpoint:** `GET /v1/clans/logs/{clanId}?limit=<n>&fromEntry=<last_log>`.
+- **Auth / coverage:** ThunderAPI only returns member kick/leave/accept/role logs when the
+  request uses a Bearer token for an account currently in that squadron; otherwise it filters
+  to `create;info`. Optional per-squadron tokens:
+  `WTL_THUNDERAPI_TOKEN_7BOW`, `WTL_THUNDERAPI_TOKEN_7BOWs`, `WTL_THUNDERAPI_TOKEN_7BOWr`
+  (plus fallback `WTL_THUNDERAPI_TOKEN`). Each harvest records `auth_mode` per squadron:
+  `member_token`, `info_only`, or `info_only_fallback` (token rejected and retried anonymously).
+  Tokens are kept alive by activity; no email/password or 2FA automation is implemented.
+- **Pagination:** pages newest → oldest using `last_log` as `fromEntry`. ThunderAPI returns
+  HTTP `500` when the requested page size exceeds available logs from that mark (including
+  short histories and end-of-history), so the harvester halves the page size and retries the
+  same page; persistent `500` at page size `1` ends history with a warning. `429` and transient
+  `502`/`503`/`504` are retried with backoff. Stops on empty page, missing/repeated mark,
+  short page, page cap, or tail error; one squadron failing does not abort the others.
+- **Normalization:**
+  - action `0` Kick user/Leave → `member_left` when no admin or admin equals affected,
+    otherwise `member_kicked`
+  - action `1` Accept membership request → `member_accepted`
+  - action `2` Role change → `role_changed` with old/new role (`roleChange` or `role_change`)
+  - action `3` Rejected membership request → `applicant_rejected` + comment
+  - action `4` Squadron info changed → `info_changed` + changed fields
+  - action `5` Squadron created → `clan_created` + info object
+  - unknown actions → `other`, raw JSON retained
+- **Dedupe:** log entries have no API ID; synthetic SHA-256 fingerprint of canonical raw JSON
+  plus a duplicate index (assigned oldest→newest) preserves identical entries and stays stable
+  across runs.
+- **Storage:** `tools/warthunder-logs-parser/cache/warthunder-logs.sqlite` (`harvest_runs`,
+  `clan_fetch_runs`, `clan_logs`) and `tools/warthunder-logs-parser/output/warthunder-logs.json`
+  (latest full snapshot with metadata and raw entries).
+- **Data browser:** `/warthunder/logs` shows coverage metadata, action counts, filterable and
+  paginated logs (squadron, event type, search), and raw JSON details.
+
+Live baseline on 2026-12-30 (anonymous `info_only`): 380 logs total — 7BOW 300, 7BOWs 46,
+7BOWr 34; all returned entries were `info_changed` until member tokens are configured.
+
 ---
 
 ## 13. Command reference
@@ -625,3 +666,5 @@ Initial live baseline on 2026-12-27: 7BOW leaderboard `pos=101`, rating `29057`,
 | `bun run status` | `tools/sqb-parser` | Latest SQB state, placeholders, and recent events |
 | `bun run resolve-opponents` | `tools/sqb-parser` | Wider scan for pending opponent transaction IDs |
 | `bun run panel-stub` | `tools/sqb-parser` | Read-only player submissions stub page |
+| `bun run harvest` | `tools/warthunder-logs-parser` | ThunderAPI squadron log snapshot (all 3 squadrons) |
+| `bun run status` | `tools/warthunder-logs-parser` | Latest log harvest coverage, counts, recent kick/accept/role logs |

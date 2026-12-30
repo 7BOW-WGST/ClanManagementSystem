@@ -27,6 +27,7 @@ The browser reads these files directly on each request and never creates or modi
 - `tools/discord-parser/cache/discord.sqlite` — cached raw Discord event-channel messages and classifications for review.
 - `tools/warthunder-parser/output/warthunder-accounts.json` — latest War Thunder accounts and unresolved lookups for 7BOW, the open 7BOWs squadron, and the 7BOWr reserve squadron.
 - `tools/warthunder-status-parser/output/warthunder-status.sqlite` — three-squadron status snapshots, member state, and status diff events.
+- `tools/warthunder-logs-parser/cache/warthunder-logs.sqlite` — ThunderAPI squadron log snapshots with per-squadron coverage metadata and normalized kick/leave, accept, role-change, reject, info, and create events.
 - `tools/sqb-parser/output/sqb.sqlite` — 7BOW SQB events, per-battle placeholder records, pending opponent transactions, and reserved submission tables.
 
 Source files are produced by the existing tools:
@@ -62,6 +63,11 @@ cd tools\sqb-parser
 bun run poll
 ```
 
+```cmd
+cd tools\warthunder-logs-parser
+bun run harvest
+```
+
 Missing or unreadable files are shown as an empty or error state in the app instead of stopping the server.
 
 ## Pages
@@ -76,6 +82,7 @@ Missing or unreadable files are shown as an empty or error state in the app inst
 | `/warthunder` | Per-squadron metadata, resolved accounts, filtered open-squadron accounts that are not in the member database, unresolved lookups, and accounts still unlinked in the member database. |
 | `/warthunder/status` | Latest status-monitor poll, three-squadron snapshots (rating, activity, rank, season, source), member table with UIDs and decimal ratings, and recent status events. |
 | `/sqb` | Latest SQB state, recent events with provenance/confidence and member deltas, per-battle placeholder records, pending opponent transactions, and read-only player-submission stub status. |
+| `/warthunder/logs` | Squadron log harvest metadata/coverage, action counts, and filterable/paginated logs (focus on kick/leave, accept, role change) with raw JSON details. |
 
 ## Notes
 

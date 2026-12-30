@@ -1,8 +1,10 @@
 import { Hono } from 'hono'
 import {
   countDiscordMessages,
+  countWarthunderLogEvents,
   defaultDataPaths,
   filterDiscordMessages,
+  filterWarthunderLogs,
   getMemberDetail,
   listMembers,
   loadDiscordMessages,
@@ -11,6 +13,7 @@ import {
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
+  loadWarthunderLogs,
   loadWarthunderSnapshot,
   loadWarthunderStatus,
   type DataPaths,
@@ -18,6 +21,7 @@ import {
   type DiscordMessageSnapshot,
   type DiscordMessageFilters,
   type SourceResult,
+  type WarthunderLogFilters,
 } from './data'
 import {
   DiscordMessagesPage,
@@ -28,6 +32,7 @@ import {
   SqbPage,
   WarThunderPage,
   WarThunderStatusPage,
+  WarthunderLogsPage,
 } from './views'
 
 export function createApp(paths: DataPaths = defaultDataPaths): Hono {
@@ -41,6 +46,7 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
         warthunder={loadWarthunderSnapshot(paths)}
         status={loadWarthunderStatus(paths)}
         sqb={loadSqbSnapshot(paths)}
+        logs={loadWarthunderLogs(paths)}
       />,
     ),
   )
@@ -152,6 +158,49 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
   app.get('/warthunder/status', (c) =>
     c.html(<WarThunderStatusPage state={loadWarthunderStatus(paths)} />),
   )
+
+  app.get('/warthunder/logs', (c) => {
+    const filters: WarthunderLogFilters = {
+      query: (c.req.query('q') ?? '').trim(),
+      clan: (c.req.query('clan') ?? '').trim(),
+      type: (c.req.query('type') ?? '').trim(),
+    }
+    const rawPage = c.req.query('page') ?? '1'
+    const requestedPage = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : 1
+    const pageSize = 100
+    const loaded = loadWarthunderLogs(paths)
+    if (loaded.status !== 'ok') {
+      return c.html(
+        <WarthunderLogsPage
+          state={loaded}
+          logs={[]}
+          counts={countWarthunderLogEvents([])}
+          filteredCount={0}
+          page={1}
+          totalPages={1}
+          pageSize={pageSize}
+          filters={filters}
+        />,
+      )
+    }
+    const counts = countWarthunderLogEvents(loaded.data.logs)
+    const filtered = filterWarthunderLogs(loaded.data.logs, filters)
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+    const page = Math.min(requestedPage, totalPages)
+    const pageLogs = filtered.slice((page - 1) * pageSize, page * pageSize)
+    return c.html(
+      <WarthunderLogsPage
+        state={loaded}
+        logs={pageLogs}
+        counts={counts}
+        filteredCount={filtered.length}
+        page={page}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        filters={filters}
+      />,
+    )
+  })
 
   app.get('/sqb', (c) => c.html(<SqbPage state={loadSqbSnapshot(paths)} />))
 
