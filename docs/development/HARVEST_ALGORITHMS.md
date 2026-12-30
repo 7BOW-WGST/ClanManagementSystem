@@ -649,7 +649,10 @@ members, and role changes.
   matched/unmatched member counts. On 2026-12-30 the full 7BOW logs matched 149 distinct
   affected WT UIDs / 344 non-rejection events exactly, with all admin events linked to their
   member accounts. `/warthunder/log-identities` lists the `wt_log_identities` projection with
-  matched/unmatched filtering; applicant rejections are excluded.
+  matched/unmatched filtering; applicant rejections are excluded. `/members/:id` shows a
+  Squadron log history section built from `clan_logs` for the member's exact linked
+  `warthunder_accounts.wt_id` values (admin or affected side; applicant rejections excluded as
+  affected matches; latest 100 events with total count and link to filtered logs).
 
 Live baseline on 2026-12-30 (anonymous `info_only`): 380 logs total — 7BOW 300, 7BOWs 46,
 7BOWr 34; all returned entries were `info_changed` until member tokens are configured.

@@ -13,6 +13,7 @@ import {
   loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
+  loadMemberLogHistory,
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
@@ -79,7 +80,13 @@ export function createApp(paths: DataPaths = defaultDataPaths): Hono {
       if (state.data === null) {
         return c.notFound()
       }
-      return c.html(<MemberDetailPage state={{ status: 'ok', data: state.data }} />)
+      const logHistory = loadMemberLogHistory(
+        paths,
+        state.data.warthunder_accounts.map((account) => account.wt_id),
+      )
+      return c.html(
+        <MemberDetailPage state={{ status: 'ok', data: state.data }} logHistory={logHistory} />,
+      )
     }
     return c.html(<MemberDetailPage state={state} />)
   })

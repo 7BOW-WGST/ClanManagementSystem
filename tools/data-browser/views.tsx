@@ -14,6 +14,7 @@ import type {
   MemberDetail,
   MemberDiscordAccount,
   MemberListItem,
+  MemberLogHistory,
   MemberWarthunderAccount,
   SourceResult,
   SqbSnapshot,
@@ -572,7 +573,10 @@ export const MemberListPage: FC<{
   </Layout>
 )
 
-export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (props) => (
+export const MemberDetailPage: FC<{
+  state: SourceResult<MemberDetail>
+  logHistory?: SourceResult<MemberLogHistory>
+}> = (props) => (
   <Layout
     title={props.state.status === 'ok' ? `Member #${props.state.data.member_id}` : 'Member'}
     active="members"
@@ -917,6 +921,106 @@ export const MemberDetailPage: FC<{ state: SourceResult<MemberDetail> }> = (prop
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="card-body">
+            <h2 class="h5">Squadron log history</h2>
+            {props.logHistory === undefined ? null : props.logHistory.status === 'missing' ? (
+              <p class="text-muted mb-0">
+                Squadron logs cache has not been generated yet. Run{' '}
+                <code>bun run harvest</code> in <code>tools/warthunder-logs-parser</code>.
+              </p>
+            ) : props.logHistory.status === 'error' ? (
+              <ErrorAlert message={props.logHistory.message} />
+            ) : props.logHistory.data.total === 0 ? (
+              <p class="text-muted mb-0">
+                No squadron log events are recorded for this member's linked War Thunder
+                account(s).
+              </p>
+            ) : (
+              <div>
+                <p class="small text-muted">
+                  Exact War Thunder UID matches only; applicant rejections are excluded as
+                  affected-user matches.
+                  {props.logHistory.data.total > props.logHistory.data.events.length
+                    ? ` Showing latest ${props.logHistory.data.events.length} of ${props.logHistory.data.total} events.`
+                    : ` ${props.logHistory.data.total} event(s).`}{' '}
+                  {props.state.data.warthunder_accounts[0] === undefined ? null : (
+                    <a
+                      href={`/warthunder/logs?q=${encodeURIComponent(
+                        props.state.data.warthunder_accounts[0].wt_id,
+                      )}`}
+                    >
+                      View in squadron logs
+                    </a>
+                  )}
+                </p>
+                <div class="table-responsive">
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Event at</th>
+                        <th scope="col">Squadron</th>
+                        <th scope="col">Event</th>
+                        <th scope="col">Member role</th>
+                        <th scope="col">Admin</th>
+                        <th scope="col">Affected</th>
+                        <th scope="col">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.logHistory.data.events.map((event) => (
+                        <tr>
+                          <td class="small">{formatTimestamp(event.event_at)}</td>
+                          <td>
+                            <strong>{event.code}</strong>
+                          </td>
+                          <td>
+                            <span class={`badge ${logEventBadge(event.event_type)}`}>
+                              {logEventLabel(event.event_type)}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              class={`badge ${
+                                event.member_role === 'both'
+                                  ? 'text-bg-info'
+                                  : event.member_role === 'admin'
+                                    ? 'text-bg-primary'
+                                    : 'text-bg-success'
+                              }`}
+                            >
+                              {event.member_role}
+                            </span>
+                          </td>
+                          <td class="small">
+                            {event.admin_nickname === null
+                              ? 'n/a'
+                              : `${event.admin_nickname} (${event.admin_id ?? 'n/a'})`}
+                          </td>
+                          <td class="small">
+                            {event.affected_nickname === null
+                              ? 'n/a'
+                              : `${event.affected_nickname} (${event.affected_id ?? 'n/a'})`}
+                          </td>
+                          <td class="small">
+                            {event.old_role !== null || event.new_role !== null ? (
+                              <div>
+                                role: {event.old_role ?? 'n/a'} &rarr; {event.new_role ?? 'n/a'}
+                              </div>
+                            ) : null}
+                            {event.comment === null ? null : <div>comment: {event.comment}</div>}
+                            <div>{logDetailsText(event.details_json)}</div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>

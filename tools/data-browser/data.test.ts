@@ -13,6 +13,7 @@ import {
   loadDiscordMessages,
   loadDiscordRoster,
   loadMemberCounts,
+  loadMemberLogHistory,
   loadSqbSnapshot,
   loadUnlinkedWarthunderAccounts,
   loadWarthunderAccountIds,
@@ -594,6 +595,38 @@ describe('loading War Thunder logs cache', () => {
 
     const missing = tempPaths()
     expect(loadWarthunderLogIdentities(missing).status).toBe('missing')
+  })
+
+  test('loads member squadron log history by exact WT UID and excludes applicant rejections', () => {
+    const paths = tempPaths()
+    writeMemberDb(paths.memberDbPath)
+    writeWarthunderLogsDb(paths.warthunderLogsDbPath)
+
+    const history = expectOk(loadMemberLogHistory(paths, ['9001']))
+    expect(history.total).toBe(2)
+    expect(history.limit).toBe(100)
+    expect(history.events.map((event) => event.event_type)).toEqual([
+      'member_kicked',
+      'info_changed',
+    ])
+    expect(history.events[0]?.member_role).toBe('both')
+    expect(history.events[1]?.member_role).toBe('admin')
+    // Fixture applicant_rejected has affected_id 9001 but admin_id 888; it must not match.
+    expect(history.events.some((event) => event.event_type === 'applicant_rejected')).toBe(false)
+
+    // No linked WT accounts -> empty without touching logs DB.
+    expect(expectOk(loadMemberLogHistory(paths, []))).toEqual({
+      total: 0,
+      limit: 100,
+      events: [],
+    })
+    const affectedOnly = expectOk(loadMemberLogHistory(paths, ['2']))
+    expect(affectedOnly.total).toBe(2)
+    expect(affectedOnly.events.every((event) => event.member_role === 'affected')).toBe(true)
+    expect(expectOk(loadMemberLogHistory(paths, ['9999'])).total).toBe(0)
+
+    const missing = tempPaths()
+    expect(loadMemberLogHistory(missing, ['9001']).status).toBe('missing')
   })
 })
 

@@ -2057,6 +2057,63 @@ export interface WarthunderLogIdentityCounts {
   unmatched: number
 }
 
+export interface MemberLogEvent extends WarthunderLogRecord {
+  member_role: 'affected' | 'admin' | 'both'
+}
+
+export interface MemberLogHistory {
+  total: number
+  limit: number
+  events: MemberLogEvent[]
+}
+
+export function loadMemberLogHistory(
+  paths: DataPaths,
+  wtIds: readonly string[],
+): SourceResult<MemberLogHistory> {
+  const uniqueIds = [...new Set(wtIds)]
+  const limit = 100
+  if (uniqueIds.length === 0) {
+    return { status: 'ok', data: { total: 0, limit, events: [] } }
+  }
+  return withSqliteDb(paths.warthunderLogsDbPath, 'War Thunder logs cache', (db) => {
+    const placeholders = uniqueIds.map(() => '?').join(',')
+    const where = `(admin_id IN (${placeholders}) OR (affected_id IN (${placeholders}) AND event_type != 'applicant_rejected'))`
+    const params = [...uniqueIds, ...uniqueIds]
+    const total =
+      db
+        .query<{ count: number }, string[]>(
+          `SELECT COUNT(*) AS count FROM clan_logs WHERE ${where}`,
+        )
+        .get(...params)?.count ?? 0
+    const rows = db
+      .query<WarthunderLogRecord, string[]>(
+        `SELECT log_key, clan_id, code, timestamp, event_at, action_value, action_detail,
+                event_type, admin_id, admin_nickname, affected_id, affected_nickname,
+                old_role, new_role, comment, details_json, raw_json,
+                first_seen_at, last_seen_at
+         FROM clan_logs
+         WHERE ${where}
+         ORDER BY timestamp DESC, log_key ASC
+         LIMIT ${limit}`,
+      )
+      .all(...params)
+    const idSet = new Set(uniqueIds)
+    const events: MemberLogEvent[] = rows.map((row) => {
+      const isAdmin = row.admin_id !== null && idSet.has(row.admin_id)
+      const isAffected =
+        row.event_type !== 'applicant_rejected' &&
+        row.affected_id !== null &&
+        idSet.has(row.affected_id)
+      return {
+        ...row,
+        member_role: isAdmin && isAffected ? 'both' : isAdmin ? 'admin' : 'affected',
+      }
+    })
+    return { total, limit, events }
+  })
+}
+
 export function loadWarthunderLogIdentities(
   paths: DataPaths,
 ): SourceResult<WarthunderLogIdentity[]> {
