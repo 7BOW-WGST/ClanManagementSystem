@@ -2,6 +2,7 @@ import type { LeaderboardRow } from './leaderboard'
 
 export interface MemberSnapshot {
   username: string
+  uid?: string | null
   personalClanRating: number
   squadronRole: string | null
   squadronJoinedAt: string

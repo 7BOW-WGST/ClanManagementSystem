@@ -5,6 +5,13 @@ export interface SqbConfig {
   clanId: string
   clanName: string
   leaderboardBaseUrl: string
+  thunderApiUrl: string
+  thunderApiToken: string | null
+  monitorEu: boolean
+  monitorNa: boolean
+  sessionGraceMinutes: number
+  autoResolvePendingThreshold: number
+  autoResolveMaxPages: number
   pollIntervalMs: number
   pollJitterMs: number
   requestTimeoutMs: number
@@ -108,6 +115,25 @@ function requiredText(name: string, value: string | undefined, fallback: string)
   return raw === undefined || raw === '' ? fallback : raw
 }
 
+function booleanValue(name: string, value: string | undefined, fallback: boolean): boolean {
+  const raw = value?.trim().toLowerCase()
+  if (raw === undefined || raw === '') {
+    return fallback
+  }
+  if (raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on') {
+    return true
+  }
+  if (raw === 'false' || raw === '0' || raw === 'no' || raw === 'off') {
+    return false
+  }
+  throw new Error(`${name} must be true or false (got "${value ?? ''}").`)
+}
+
+function optionalText(value: string | undefined): string | null {
+  const raw = value?.trim()
+  return raw === undefined || raw === '' ? null : raw
+}
+
 export async function loadConfig(overrides: SqbConfigOverrides = {}): Promise<SqbConfig> {
   await loadLocalEnv()
 
@@ -124,6 +150,17 @@ export async function loadConfig(overrides: SqbConfigOverrides = {}): Promise<Sq
       process.env.SQB_LEADERBOARD_BASE_URL,
       'https://warthunder.com/en/community',
     ),
+    thunderApiUrl: httpUrl(
+      'SQB_THUNDERAPI_URL',
+      process.env.SQB_THUNDERAPI_URL,
+      'https://thunderapi.mahoyoshino.hu',
+    ),
+    thunderApiToken: optionalText(process.env.SQB_THUNDERAPI_TOKEN),
+    monitorEu: booleanValue('SQB_MONITOR_EU', process.env.SQB_MONITOR_EU, true),
+    monitorNa: booleanValue('SQB_MONITOR_NA', process.env.SQB_MONITOR_NA, false),
+    sessionGraceMinutes: integerInRange('SQB_SESSION_GRACE_MINUTES', 60, 0, 240),
+    autoResolvePendingThreshold: integerInRange('SQB_AUTO_RESOLVE_PENDING_THRESHOLD', 2, 1, 1000),
+    autoResolveMaxPages: integerInRange('SQB_AUTO_RESOLVE_MAX_PAGES', 24, 1, 2000),
     pollIntervalMs:
       overrides.pollIntervalMs ??
       integerInRange('SQB_POLL_INTERVAL_MS', 60_000, 1_000, 3_600_000),

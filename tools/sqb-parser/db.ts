@@ -14,14 +14,17 @@ CREATE TABLE IF NOT EXISTS poll_runs (
   leaderboard_pos INTEGER,
   pages_fetched INTEGER NOT NULL DEFAULT 0,
   events_recorded INTEGER NOT NULL DEFAULT 0,
-  pending_transactions INTEGER NOT NULL DEFAULT 0
+  pending_transactions INTEGER NOT NULL DEFAULT 0,
+  source TEXT
 );
 
 CREATE TABLE IF NOT EXISTS member_state (
   username TEXT PRIMARY KEY,
-  personal_clan_rating INTEGER NOT NULL,
+  uid TEXT,
+  personal_clan_rating REAL NOT NULL,
   squadron_role TEXT,
   squadron_joined_at TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'public',
   first_seen_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL
 );
@@ -47,7 +50,8 @@ CREATE TABLE IF NOT EXISTS leaderboard_clans (
 
 CREATE TABLE IF NOT EXISTS clan_page_state (
   clan_id TEXT PRIMARY KEY,
-  rating INTEGER NOT NULL,
+  rating REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT 'public',
   last_seen_at TEXT NOT NULL
 );
 
@@ -57,6 +61,7 @@ CREATE TABLE IF NOT EXISTS clan_observations (
   rating_before INTEGER NOT NULL,
   rating_after INTEGER NOT NULL,
   rating_delta INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'public',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'matched')),
   matched_event_id INTEGER REFERENCES sqb_events(id) ON DELETE SET NULL
 );
@@ -143,7 +148,63 @@ CREATE TABLE IF NOT EXISTS sqb_events (
   new_transaction_count INTEGER NOT NULL DEFAULT 0,
   matched_opponent_count INTEGER NOT NULL DEFAULT 0,
   clan_observation_count INTEGER NOT NULL DEFAULT 0,
-  leaderboard_observation_count INTEGER NOT NULL DEFAULT 0
+  leaderboard_observation_count INTEGER NOT NULL DEFAULT 0,
+  provenance TEXT NOT NULL DEFAULT 'observed_window',
+  source TEXT NOT NULL DEFAULT 'public',
+  confidence TEXT NOT NULL DEFAULT 'partial'
+);
+
+CREATE TABLE IF NOT EXISTS sqb_battles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id INTEGER NOT NULL REFERENCES sqb_events(id) ON DELETE CASCADE,
+  battle_index INTEGER NOT NULL,
+  detected_at TEXT NOT NULL,
+  observed_from TEXT,
+  observed_to TEXT NOT NULL,
+  source TEXT NOT NULL,
+  provenance TEXT NOT NULL DEFAULT 'observed_window',
+  confidence TEXT NOT NULL DEFAULT 'partial',
+  result TEXT CHECK (result IS NULL OR result IN ('win', 'loss')),
+  rating_before REAL,
+  rating_after REAL,
+  rating_delta REAL,
+  opponent_clan_id TEXT,
+  opponent_name TEXT,
+  opponent_tag TEXT,
+  opponent_resolution TEXT,
+  replay_session_id TEXT,
+  submission_status TEXT,
+  UNIQUE (event_id, battle_index)
+);
+
+CREATE TABLE IF NOT EXISTS session_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  submitted_at TEXT NOT NULL,
+  submitter_discord_id TEXT NOT NULL,
+  replay_session_id TEXT NOT NULL UNIQUE,
+  map TEXT,
+  opponent TEXT,
+  result TEXT CHECK (result IS NULL OR result IN ('win', 'loss', 'unknown')),
+  notes TEXT,
+  evidence_json TEXT NOT NULL DEFAULT '{}',
+  validation_status TEXT NOT NULL DEFAULT 'pending_validation',
+  validation_note TEXT,
+  matched_event_id INTEGER REFERENCES sqb_events(id) ON DELETE SET NULL,
+  matched_battle_id INTEGER REFERENCES sqb_battles(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS point_change_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_submission_id INTEGER REFERENCES session_submissions(id) ON DELETE CASCADE,
+  battle_id INTEGER REFERENCES sqb_battles(id) ON DELETE SET NULL,
+  submitted_at TEXT NOT NULL,
+  submitter_discord_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  uid TEXT,
+  points_delta REAL NOT NULL,
+  evidence_json TEXT NOT NULL DEFAULT '{}',
+  validation_status TEXT NOT NULL DEFAULT 'pending_validation',
+  validation_note TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sqb_event_transactions (
@@ -219,13 +280,16 @@ export interface PollRunRow {
   pages_fetched: number
   events_recorded: number
   pending_transactions: number
+  source: string | null
 }
 
 export interface MemberStateRow {
   username: string
+  uid: string | null
   personal_clan_rating: number
   squadron_role: string | null
   squadron_joined_at: string
+  source: string
   first_seen_at: string
   last_seen_at: string
 }
@@ -252,6 +316,7 @@ export interface LeaderboardClanRow {
 export interface ClanPageStateRow {
   clan_id: string
   rating: number
+  source: string
   last_seen_at: string
 }
 
@@ -261,6 +326,7 @@ export interface ClanObservationRow {
   rating_before: number
   rating_after: number
   rating_delta: number
+  source: string
   status: string
   matched_event_id: number | null
 }
@@ -324,6 +390,31 @@ export interface SqbEventRow {
   matched_opponent_count: number
   clan_observation_count: number
   leaderboard_observation_count: number
+  provenance: string
+  source: string
+  confidence: string
+}
+
+export interface SqbBattleRow {
+  id: number
+  event_id: number
+  battle_index: number
+  detected_at: string
+  observed_from: string | null
+  observed_to: string
+  source: string
+  provenance: string
+  confidence: string
+  result: string | null
+  rating_before: number | null
+  rating_after: number | null
+  rating_delta: number | null
+  opponent_clan_id: string | null
+  opponent_name: string | null
+  opponent_tag: string | null
+  opponent_resolution: string | null
+  replay_session_id: string | null
+  submission_status: string | null
 }
 
 export interface TransactionResolutionFields {
@@ -396,6 +487,14 @@ function migrateSqbSchema(db: Database): void {
     'leaderboard_observation_count',
     'INTEGER NOT NULL DEFAULT 0',
   )
+  ensureColumn(db, 'sqb_events', 'provenance', "TEXT NOT NULL DEFAULT 'observed_window'")
+  ensureColumn(db, 'sqb_events', 'source', "TEXT NOT NULL DEFAULT 'public'")
+  ensureColumn(db, 'sqb_events', 'confidence', "TEXT NOT NULL DEFAULT 'partial'")
+  ensureColumn(db, 'poll_runs', 'source', 'TEXT')
+  ensureColumn(db, 'clan_page_state', 'source', "TEXT NOT NULL DEFAULT 'public'")
+  ensureColumn(db, 'member_state', 'uid', 'TEXT')
+  ensureColumn(db, 'member_state', 'source', "TEXT NOT NULL DEFAULT 'public'")
+  ensureColumn(db, 'clan_observations', 'source', "TEXT NOT NULL DEFAULT 'public'")
 }
 
 export function openSqbDatabase(path: string): Database {

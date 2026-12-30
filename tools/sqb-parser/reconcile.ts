@@ -191,6 +191,13 @@ function insertCombinedEvent(
   const matchedOpponentCount = transactions.filter(
     (transaction) => transaction.resolution_status === 'resolved',
   ).length
+  const source = clanItems[0]?.observation.source ?? 'public'
+  const confidence =
+    eventType === 'battle'
+      ? battlesDelta === 1
+        ? 'single_battle'
+        : 'aggregate_window'
+      : 'partial'
 
   const eventInsert = db.run(
     `INSERT INTO sqb_events (
@@ -200,8 +207,9 @@ function insertCombinedEvent(
        akills_delta, gkills_delta, deaths_delta, ftime_delta,
        leaderboard_pos_before, leaderboard_pos_after,
        new_transaction_count, matched_opponent_count,
-       clan_observation_count, leaderboard_observation_count
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       clan_observation_count, leaderboard_observation_count,
+       provenance, source, confidence
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       capturedAt,
       previousSnapshotAt,
@@ -222,10 +230,59 @@ function insertCombinedEvent(
       matchedOpponentCount,
       clanItems.length,
       leaderboardItems.length,
+      'observed_window',
+      source,
+      confidence,
     ],
   )
   const eventId = Number(eventInsert.lastInsertRowid)
   insertEventMembers(db, eventId, members)
+
+  if (eventType === 'battle' && battlesDelta > 0) {
+    const single = battlesDelta === 1
+    const singleTransaction = transactions.length === 1 ? transactions[0] : undefined
+    const singleOpponent =
+      singleTransaction !== undefined &&
+      singleTransaction.resolution_status === 'resolved' &&
+      singleTransaction.opponent_clan_id !== null
+        ? singleTransaction
+        : undefined
+    for (let index = 0; index < battlesDelta; index += 1) {
+      const result = single
+        ? winsDelta === 1
+          ? 'win'
+          : lossesDelta === 1
+            ? 'loss'
+            : null
+        : null
+      db.run(
+        `INSERT INTO sqb_battles (
+           event_id, battle_index, detected_at, observed_from, observed_to,
+           source, provenance, confidence, result,
+           rating_before, rating_after, rating_delta,
+           opponent_clan_id, opponent_name, opponent_tag, opponent_resolution
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          eventId,
+          index,
+          capturedAt,
+          previousSnapshotAt,
+          capturedAt,
+          source,
+          'observed_window',
+          single ? 'single_battle' : 'aggregate_window',
+          result,
+          single ? firstLeaderboard.rating_before : null,
+          single ? lastLeaderboard.rating_after : null,
+          single ? ratingDelta : null,
+          single ? (singleOpponent?.opponent_clan_id ?? null) : null,
+          single ? (singleOpponent?.opponent_name ?? null) : null,
+          single ? (singleOpponent?.opponent_tag ?? null) : null,
+          single && singleOpponent !== undefined ? 'transaction_ring' : null,
+        ],
+      )
+    }
+  }
 
   for (const transaction of transactions) {
     db.run(
@@ -360,6 +417,7 @@ export interface RosterChangeEventInput {
   ratingBefore: number
   ratingAfter: number
   memberChanges: readonly EventMemberInput[]
+  source?: string
 }
 
 export function recordStandaloneRosterChangeEvent(
@@ -374,14 +432,17 @@ export function recordStandaloneRosterChangeEvent(
        akills_delta, gkills_delta, deaths_delta, ftime_delta,
        leaderboard_pos_before, leaderboard_pos_after,
        new_transaction_count, matched_opponent_count,
-       clan_observation_count, leaderboard_observation_count
-     ) VALUES (?, ?, 'roster_change', 0, 0, 0, ?, ?, ?, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0)`,
+       clan_observation_count, leaderboard_observation_count,
+       provenance, source, confidence
+     ) VALUES (?, ?, 'roster_change', 0, 0, 0, ?, ?, ?, 0, 0, 0, 0, NULL, NULL, 0, 0, 0, 0,
+       'observed_window', ?, 'partial')`,
     [
       input.detectedAt,
       input.previousSnapshotAt,
       input.ratingBefore,
       input.ratingAfter,
       input.ratingAfter - input.ratingBefore,
+      input.source ?? 'public',
     ],
   )
   const eventId = Number(eventInsert.lastInsertRowid)

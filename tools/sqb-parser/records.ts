@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type {
   LeaderboardObservationTransactionRow,
+  SqbBattleRow,
   SqbEventMemberRow,
   SqbEventRow,
   SqbEventTransactionRow,
@@ -12,6 +13,7 @@ export interface RecordedEvent {
   event: SqbEventRow
   transactions: SqbEventTransactionRow[]
   members: SqbEventMemberRow[]
+  battles: SqbBattleRow[]
 }
 
 export interface ResolvedPendingNotice {
@@ -89,7 +91,12 @@ export function loadEventDetails(db: Database, eventId: number): RecordedEvent |
       'SELECT * FROM sqb_event_members WHERE event_id = ? ORDER BY username ASC',
     )
     .all(eventId)
-  return { event, transactions, members }
+  const battles = db
+    .query<SqbBattleRow, [number]>(
+      'SELECT * FROM sqb_battles WHERE event_id = ? ORDER BY battle_index ASC',
+    )
+    .all(eventId)
+  return { event, transactions, members, battles }
 }
 
 export function loadEventPendingResolution(

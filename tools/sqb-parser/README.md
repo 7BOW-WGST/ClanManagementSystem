@@ -1,18 +1,47 @@
 # SQB Parser
 
-Standalone Bun tool that monitors **7BOW Squadron Battles (SQB)** by diffing public War Thunder state. It needs no login, cookies, or API keys.
+Standalone Bun tool that monitors **7BOW Squadron Battles (SQB)**. It uses ThunderAPI as the
+primary source for decimal personal ratings and `astat` counters, and the public War Thunder
+leaderboard for the transaction ring and opponent matching. The public clan page is a fallback
+when ThunderAPI fails.
 
-It polls:
+This tool tracks **battles/sessions only**. Roster/status monitoring (joins, leaves, transfers,
+nicknames, roles, activity, all three squadrons) lives in
+[`tools/warthunder-status-parser`](../warthunder-status-parser/README.md).
 
-1. the public 7BOW clan page
-   - squadron rating
-   - each member's personal clan rating, role, and join date
-2. the public War Thunder squadron leaderboard JSON
-   - 7BOW's `astat` counters: rating, battles, wins, air/ground kills, deaths, flight time
-   - nearby leaderboard rows around 7BOW's current rating
-   - the `transactions` ring of each tracked squadron
+## Session windows and polling
 
-The tool stores compact state and change events in SQLite, and optionally appends an event feed to JSONL.
+Fixed UTC session constants (not derived from any dynamic endpoint):
+
+| Session | Window | Enabled by default |
+| --- | --- | --- |
+| EU | `14:00-22:00 UTC` | yes (`SQB_MONITOR_EU=true`) |
+| NA | `01:00-07:00 UTC` | no (`SQB_MONITOR_NA=false`) |
+
+`bun run monitor` polls every minute only while an enabled session window is active, and
+continues for **60 minutes after session end** (`SQB_SESSION_GRACE_MINUTES`). Outside enabled
+windows plus grace it stays idle until the next window start. `bun run poll` performs one
+immediate fetch + diff cycle regardless of the schedule.
+
+## Sources
+
+1. **ThunderAPI** (primary for 7BOW clan/member state):
+   `GET /v1/clans/1039903`
+   - member `uid`, nickname, rank/role, `joined_at`
+   - decimal `member_ratings.<uid>.dr_era5_hist` (missing entries treated as `0`)
+   - squadron `astat`: rating, battles, wins, air/ground kills, deaths, flight time
+2. **Public leaderboard JSON** (always fetched):
+   `GET https://warthunder.com/en/community/getclansleaderboard/dif/_hist/page/<N>/sort/dr_era5`
+   - 7BOW's `astat` counters and `pos`
+   - nearby squadrons around 7BOW's rating
+   - each squadron's 100-entry `transactions` ring of 63-bit IDs
+3. **Public clan page** (fallback when ThunderAPI fails):
+   `https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%20Wybrzeza`
+
+Every snapshot stores the `source` that produced it (`thunderapi` or `public`). On a source
+switch the clan/member rating baseline is reset silently, so rounded public integers are never
+diffed against ThunderAPI decimals. Leaderboard transactions and opponent resolution continue
+from the official public leaderboard.
 
 ## Commands
 
@@ -21,9 +50,12 @@ cd tools\sqb-parser
 bun install
 
 bun run poll              # one fetch + diff cycle
-bun run monitor           # continuous polling, default 60 s interval
-bun run status            # current state + recent events
-bun run resolve-opponents # wider scan for unresolved opponent transaction IDs
+bun run monitor           # minute polling during enabled SQB windows + 60 min grace
+bun run status            # current state, pending observations, battle placeholders, recent events
+bun run resolve-opponents # wider manual scan for unresolved opponent transaction IDs
+bun run panel-stub        # read-only submission panel stub (http://127.0.0.1:3200/)
+bun run typecheck
+bun test
 ```
 
 Options:
@@ -31,10 +63,13 @@ Options:
 ```text
 --db <path>            override output/sqb.sqlite
 --events <path>        override output/sqb-events.jsonl
---interval-ms <n>      override monitor interval
+--interval-ms <n>      override active-window monitor poll interval
 --radius-pages <n>     resolve-opponents page radius around 7BOW
 --max-pages <n>        resolve-opponents request cap
 ```
+
+Note: the `status`/`poll` output keeps the public leaderboard `pos` value as returned by the
+official endpoint (0-based). The status harvester stores ThunderAPI's 1-based `pos`.
 
 ## Configuration
 
@@ -45,6 +80,12 @@ SQB_CLAN_URL=https://warthunder.com/en/community/claninfo/7%20Brygada%20Obrony%2
 SQB_CLAN_ID=1039903
 SQB_CLAN_NAME=7 Brygada Obrony Wybrzeza
 SQB_LEADERBOARD_BASE_URL=https://warthunder.com/en/community
+SQB_THUNDERAPI_URL=https://thunderapi.mahoyoshino.hu
+SQB_THUNDERAPI_TOKEN=
+
+SQB_MONITOR_EU=true
+SQB_MONITOR_NA=false
+SQB_SESSION_GRACE_MINUTES=60
 
 SQB_POLL_INTERVAL_MS=60000
 SQB_POLL_JITTER_MS=2000
@@ -56,106 +97,116 @@ SQB_OPPONENT_RATING_WINDOW=1000
 SQB_MAX_OPPONENT_PAGES=12
 SQB_RESOLVE_RADIUS_PAGES=20
 SQB_RESOLVE_MAX_PAGES=80
+SQB_AUTO_RESOLVE_PENDING_THRESHOLD=2
+SQB_AUTO_RESOLVE_MAX_PAGES=24
 
 SQB_DB_PATH=./output/sqb.sqlite
 SQB_EVENTS_PATH=./output/sqb-events.jsonl
 SQB_USER_AGENT=ClanManagementSystem-SQB-Parser/1.0
+SQB_PANEL_PORT=3200
 ```
 
-`monitor` polls every 60 seconds by default with a small jitter. It updates state only when both the clan page and leaderboard fetches succeed; fetch/parse failures are logged in `poll_runs` and do not corrupt the last good state.
+ThunderAPI is unofficial with no SLA: requests are paced, retried with backoff on `429`/`5xx`,
+and optionally authenticated with `SQB_THUNDERAPI_TOKEN`.
 
-The clan page and public leaderboard can lag independently during SQB nights, so their ratings are **not required to match**. Each source is diffed against its own previous state:
+## Reconciliation and events
 
-- clan-page changes become pending `clan_observations`
-- leaderboard changes become pending `leaderboard_observations`
+The clan source (ThunderAPI or fallback public page) and the official leaderboard are diffed
+independently against their own previous state:
 
-Reconciliation matches source observations by their rating transition (`rating_before -> rating_after`), including chains when one source batches multiple battles. Unmatched observations stay pending and are shown by `status`.
+- clan changes (rating transition, member decimal rating/roster/role/join-date changes) become
+  pending `clan_observations`
+- roster-only changes (rating unchanged, no member rating changes) emit `roster_change` directly
+- leaderboard changes (rating/battles/wins/stat/position deltas, new transaction IDs) become
+  pending `leaderboard_observations`
 
-## Recorded events
+Reconciliation matches pending observations by their rating transition (`rating_before ->
+rating_after`), including chains when one source batches multiple battles. Unmatched
+observations stay pending and are shown by `status`.
 
-The first successful poll stores a baseline without emitting an event.
+Combined events store `clan_observation_count`, `leaderboard_observation_count`, `source`,
+`provenance` (`observed_window`), and `confidence` (`single_battle`, `aggregate_window`, or
+`partial`). Event types: `battle`, `season_reset`, `rating_adjustment`, `roster_change`.
 
-Sources are diffed independently:
+Member `Activity` is **not** fetched, stored, or used for SQB battle detection; it is an
+all-battle metric tracked by the status harvester instead.
 
-- **Clan page changes**:
-  - rating transition and member rating/roster/role/join-date changes
-  - roster-only changes (rating unchanged, no member rating changes) emit `roster_change` immediately
-  - rating/member-rating changes wait in `clan_observations` for a matching leaderboard transition
-- **Leaderboard changes**:
-  - rating/battles/wins/stat/position deltas and new transaction IDs
-  - stored in `leaderboard_observations` while pending
+## Per-battle placeholder records
 
-When pending observations from both sources form the same rating path, reconciliation creates a combined `sqb_events` row:
+Each detected battle is registered as a separate row in `sqb_battles` (and in the `battles`
+array of the JSONL event). Placeholders never invent data that the snapshot sources did not
+observe:
 
-- `battle` — `battles_hist` increased
-  - rating before/after/delta
-  - battles/wins/losses deltas
-  - air kills, ground kills, deaths, flight time deltas
-  - leaderboard position before/after
-  - member personal-rating changes; members with a non-zero rating change are marked `participated`
-  - new transaction IDs and matched opponent squadrons
-- `season_reset` — season counters decreased
-- `rating_adjustment` — rating or member ratings changed without a battle counter increase
-- `roster_change` — a member joined, left, changed role, or changed squadron join date
+- `provenance = 'observed_window'`
+- `confidence = 'single_battle'` only when the matched event has `battles_delta = 1`;
+  otherwise `aggregate_window`
+- `result` (`win`/`loss`) and per-battle `rating_before/after/delta` are stored only for a
+  single-battle window; batched windows leave them `NULL`
+- opponent fields are attached only for a single-battle window with exactly one resolved
+  transaction (`opponent_resolution = 'transaction_ring'`); transaction IDs are best-effort
+  opponent links, not a guaranteed one-to-one mapping
+- per-member decimal rating deltas remain stored once on `sqb_event_members` as observed over
+  the whole matched window; they are never split per placeholder
 
-Ratings transitions are matched one-to-one or as chains: e.g. two clan observations (`1000→990`, `990→980`) match one leaderboard observation (`1000→980`), and the reverse. Combined events store `clan_observation_count` and `leaderboard_observation_count`.
+## Opponent resolution
 
-Member changes are stored in `sqb_event_members`. Member activity is **not** fetched, stored, or used: it is a 14-day all-battle value, not an SQB battle signal.
+- Transaction IDs exceed JavaScript's safe integer range; they are quoted/canonicalized before
+  JSON parsing and stored as exact decimal strings.
+- New ring IDs are diffed against 7BOW's previous ring and searched in nearby tracked
+  leaderboard rows. Exactly one candidate is stored as the opponent; ambiguous/missing matches
+  stay `pending`.
+- Opponent rating/stat deltas are recorded only if that opponent row was also present in the
+  immediately previous poll; late resolutions leave deltas `NULL`.
+- Pending transactions are retried against nearby rows on later polls.
+- When pending transactions accumulate to `SQB_AUTO_RESOLVE_PENDING_THRESHOLD` (default 2),
+  polling automatically runs a wider backfill scan (`SQB_AUTO_RESOLVE_MAX_PAGES`, default 24)
+  and records `opponent_resolved` follow-ups.
+- `bun run resolve-opponents` remains available for wider manual scans.
 
-### Opponent resolution via transaction rings
+## Player submissions (future panel)
 
-The leaderboard row contains `transactions`, a 100-entry ring of 63-bit IDs. After a battle, the same new transaction ID is appended at the end of both squadrons' rings. Transaction IDs are stored as exact decimal strings, never as JavaScript numbers.
+`bun run panel-stub` serves a read-only Bootstrap page documenting the planned Discord-authorized
+submission data and validation states; no auth or write API is implemented yet. SQLite includes
+`session_submissions` and `point_change_submissions` tables so submitted values remain separate
+from observed data and are never treated as truth until validated.
 
-On a leaderboard observation with battle increase:
-
-1. New IDs are found by diffing 7BOW's ring against the previous leaderboard poll.
-2. Nearby tracked leaderboard rows are searched for the same ID.
-3. A matching row is stored as the opponent on the observation transaction, including opponent rating/stat deltas when that row was tracked in the immediately previous poll.
-4. If no match is found, the transaction is stored as `pending`. Later polls retry it against currently fetched nearby rows.
-5. `bun run resolve-opponents` scans a wider page radius around 7BOW's current position for pending IDs.
-
-When the observation is later matched into an event, its resolved/pending transactions are copied into `sqb_event_transactions`. Pending transactions on unreconciled observations remain retryable and appear in status counts. Late resolution records opponent identity but leaves opponent rating/stat deltas `NULL`, because the opponent row was not tracked before that battle.
+Planned session input: submitter Discord ID, replay session ID (required), optional map,
+opponent, result, evidence. Planned point input: replay session ID, username/UID, `points_delta`,
+evidence. Planned validation states include `pending_validation`, `resolved_session`,
+`unresolved_matching_review`, `consistent_with_observed_window`, `partially_consistent`,
+`conflict`, and `insufficient_evidence`.
 
 ## SQLite tables
 
-`output/sqb.sqlite` contains:
+`output/sqb.sqlite`:
 
-- `poll_runs` — poll timestamps, success/error, page counts, event/pending counts
-- `clan_page_state` — last observed clan-page rating per target
-- `member_state` — latest 7BOW roster and personal ratings
-- `leaderboard_clans` — latest tracked leaderboard row per clan, including the transaction ring
-- `clan_observations` + `clan_observation_members` — pending/matched clan-page changes
-- `leaderboard_observations` + `leaderboard_observation_transactions` — pending/matched leaderboard changes and transaction resolutions
-- `sqb_events` — reconciled change events with before/after deltas
-- `sqb_event_transactions` — transaction IDs, opponent resolution, opponent deltas
+- `poll_runs` — poll timestamps, success/error, source, page/event/pending counts
+- `clan_page_state` — last observed clan rating and source
+- `member_state` — latest 7BOW roster, UID, decimal personal ratings, source
+- `leaderboard_clans` — latest tracked leaderboard row incl. transaction ring
+- `clan_observations` + `clan_observation_members` — pending/matched clan-source changes
+- `leaderboard_observations` + `leaderboard_observation_transactions` — pending/matched leaderboard changes
+- `sqb_events` — reconciled events with provenance/source/confidence
+- `sqb_battles` — per-battle placeholder records linked to events
+- `sqb_event_transactions` — transaction IDs and opponent resolution
 - `sqb_event_members` — member rating/roster/role/join-date changes per event
+- `session_submissions` / `point_change_submissions` — future player submission storage
 
-`output/sqb-events.jsonl` is an append-only feed:
+`output/sqb-events.jsonl` (append-only): `sqb_event` records (with embedded `battles`) and
+`opponent_resolved` follow-ups.
 
-- `type: "sqb_event"` — new reconciled event with member/transaction details
-- `type: "opponent_resolved"` — follow-up record when a pending transaction is resolved (event or observation scope)
+## Limitations
 
-## Limitations (no-auth phase)
-
-- The old Gaijin replay/battle search is not usable anonymously: the replay page redirects to login and anonymous `/en/api/replay` returns empty results.
-- Replay CDN files are public only with a known session ID; transaction IDs are not session IDs and cannot be converted into one.
-- Transactions identify a battle between two squadrons, not the players in it. There is no public mapping from a transaction ID to a lineup or scoreboard.
-- Participant detection relies on personal rating changes:
-  - wins change even 0-rated members' ratings, so they are detected;
-  - on a loss, a 0-rated member stays at 0 and is indistinguishable from a non-participant;
-  - no-auth public data cannot recover those hidden participants.
-- If multiple battles finish between two polls, per-member rating deltas are aggregated over that poll window. Transaction IDs still identify each new battle ID and opponent when matched.
-- The clan page and leaderboard can lag independently; unmatched observations remain pending until both sources cover the same rating transition. A long mismatch delays event emission but does not fail polling or drop source changes.
-- `maxOpponentPages` covers the nearby rating window at poll time; opponents whose rows update later or lie outside that initial window can remain pending until retried or scanned with `resolve-opponents`.
-- Activity is out of scope. The clan page's activity cell is ignored.
-- Member nicknames are stored as shown on the clan page; mapping to member-core identities is a later integration step.
-
-## Validation
-
-```cmd
-cd tools\sqb-parser
-bun run typecheck
-bun test
-```
-
-Tests cover clan-page parsing, exact 63-bit transaction IDs, leaderboard page selection, member/leaderboard diffs, baseline/battle/loss/season-reset/roster/rating-adjustment events, pending opponent retry and resolution, independent source lag in both directions, observation-chain reconciliation, mismatch-without-failure polling, and failure-state preservation.
+- Transaction IDs identify a battle between two squadrons, not players. There is no public
+  mapping from a transaction ID to a lineup or scoreboard.
+- Public replay CDN files are only available with a known replay session ID; transaction IDs
+  cannot be converted into session IDs.
+- Participant detection relies on personal rating changes: 0-rated members losing stay at 0 and
+  are indistinguishable from non-participants. No heuristic fills the gap.
+- If multiple battles finish between polls or are chained, per-member rating deltas are
+  aggregated over the matched window; per-battle placeholder rows remain unknown where the
+  snapshot could not distinguish them.
+- The clan source and leaderboard can lag independently; unmatched observations stay pending
+  until both cover the same rating path.
+- Member nicknames are the identity key in this tool; ThunderAPI UID is stored on member state
+  for future correlation.

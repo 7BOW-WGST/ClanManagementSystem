@@ -68,6 +68,7 @@ async function main(): Promise<void> {
     console.log(
       `Latest poll: #${latestPoll.id} ${latestPoll.ok === 1 ? 'ok' : 'FAILED'} ` +
         `started=${latestPoll.started_at} finished=${latestPoll.finished_at}` +
+        (latestPoll.source === null ? '' : ` source=${latestPoll.source}`) +
         (latestPoll.error === null ? '' : ` error="${latestPoll.error}"`),
     )
     if (lastSuccess !== undefined) {
@@ -78,7 +79,7 @@ async function main(): Promise<void> {
     }
     if (clanPageState !== undefined) {
       console.log(
-        `7BOW clan page: rating=${clanPageState.rating}, last_seen=${clanPageState.last_seen_at}`,
+        `7BOW clan state: rating=${clanPageState.rating}, source=${clanPageState.source}, last_seen=${clanPageState.last_seen_at}`,
       )
     } else {
       console.log('7BOW clan page state: missing')
@@ -110,6 +111,9 @@ async function main(): Promise<void> {
           ? 'none'
           : counts.map((row) => `${row.event_type}=${row.count}`).join(', ')),
     )
+    const battleCount =
+      db.query<{ count: number }, []>('SELECT COUNT(*) AS count FROM sqb_battles').get()?.count ?? 0
+    console.log(`Battle placeholder records: ${battleCount}`)
 
     const recent = db
       .query<SqbEventRow, []>('SELECT * FROM sqb_events ORDER BY id DESC LIMIT 5')
@@ -125,10 +129,10 @@ async function main(): Promise<void> {
           .filter((member) => member.participated === 1)
           .map((member) => `${member.username} (${formatDelta(member.rating_delta)})`)
         console.log(
-          `  #${row.id} ${row.detected_at} ${row.event_type}: rating ${row.rating_before} -> ` +
+          `  #${row.id} ${row.detected_at} ${row.event_type} [${row.source}, ${row.confidence}]: rating ${row.rating_before} -> ` +
             `${row.rating_after} (${formatDelta(row.rating_delta)}), battles ${formatDelta(
               row.battles_delta,
-            )}, wins ${formatDelta(row.wins_delta)}` +
+            )}, wins ${formatDelta(row.wins_delta)}, placeholders=${details.battles.length}` +
             (participants.length === 0 ? '' : `; participants: ${participants.join(', ')}`),
         )
         for (const transaction of details.transactions) {

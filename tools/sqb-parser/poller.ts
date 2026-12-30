@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { parseClanPage } from './clan-page'
+import { parseClanPage, type SqBClanPage } from './clan-page'
 import type { SqbConfig } from './config'
 import { getTargetLeaderboardRow } from './db'
 import {
@@ -10,43 +10,80 @@ import {
 import { fetchText } from './http'
 import {
   collectNearbyRows,
-  fetchLeaderboardPage,
   locateTargetPage,
   type LeaderboardRow,
 } from './leaderboard'
+import { createRealPageFetcher } from './page-fetch'
+import { resolvePendingOpponents } from './resolver'
 import {
   recordFailedPoll,
   recordSnapshot,
   type SnapshotResult,
 } from './snapshot'
+import { fetchThunderClanPage } from './thunderapi'
+
+export { createRealPageFetcher }
 
 export interface PollDependencies {
   fetchClanHtml?: (url: string) => Promise<string>
+  fetchThunderClanPage?: (config: SqbConfig) => Promise<SqBClanPage>
   fetchPage?: (page: number) => Promise<LeaderboardRow[]>
   now?: () => Date
   appendEvents?: (records: readonly unknown[]) => void
 }
 
-export function createRealPageFetcher(
+async function resolveClanPage(
   config: SqbConfig,
-): (page: number) => Promise<LeaderboardRow[]> {
-  let lastRequestAt = 0
-
-  return async (page: number): Promise<LeaderboardRow[]> => {
-    if (lastRequestAt > 0 && config.requestDelayMs > 0) {
-      const elapsed = Date.now() - lastRequestAt
-      const wait = config.requestDelayMs - elapsed
-      if (wait > 0) {
-        await Bun.sleep(wait)
-      }
+  dependencies: PollDependencies,
+): Promise<{ clanPage: SqBClanPage; source: 'thunderapi' | 'public' }> {
+  const fetchPublic = async (): Promise<{ clanPage: SqBClanPage; source: 'public' }> => {
+    const fetchClanHtml =
+      dependencies.fetchClanHtml ??
+      ((url: string) =>
+        fetchText(url, config, {
+          accept: 'text/html,application/xhtml+xml',
+          referer: 'https://warthunder.com/en/community/clansleaderboard/',
+        }))
+    const html = await fetchClanHtml(config.clanUrl)
+    const clanPage = parseClanPage(html, config.clanUrl)
+    if (clanPage.clanName !== config.clanName) {
+      throw new Error(
+        `Clan page name mismatch: expected "${config.clanName}", got "${clanPage.clanName}".`,
+      )
     }
-    lastRequestAt = Date.now()
-    return fetchLeaderboardPage(config.leaderboardBaseUrl, page, (url) =>
-      fetchText(url, config, {
-        accept: 'application/json, text/plain, */*',
-        referer: 'https://warthunder.com/en/community/clansleaderboard/',
-      }),
-    )
+    return { clanPage, source: 'public' }
+  }
+
+  // Explicit HTML dependency keeps the legacy public-page poller path testable.
+  if (dependencies.fetchClanHtml !== undefined && dependencies.fetchThunderClanPage === undefined) {
+    return fetchPublic()
+  }
+
+  const fetchThunder = dependencies.fetchThunderClanPage ?? fetchThunderClanPage
+  try {
+    const clanPage = await fetchThunder(config)
+    if (clanPage.clanName !== config.clanName) {
+      throw new Error(
+        `ThunderAPI clan name mismatch: expected "${config.clanName}", got "${clanPage.clanName}".`,
+      )
+    }
+    return { clanPage, source: 'thunderapi' }
+  } catch (thunderError) {
+    const thunderMessage =
+      thunderError instanceof Error ? thunderError.message : String(thunderError)
+    try {
+      const fallback = await fetchPublic()
+      console.warn(
+        `[sqb] ThunderAPI clan fetch failed (${thunderMessage}); using public clan page fallback.`,
+      )
+      return fallback
+    } catch (publicError) {
+      const publicMessage =
+        publicError instanceof Error ? publicError.message : String(publicError)
+      throw new Error(
+        `ThunderAPI failed (${thunderMessage}); public clan page failed (${publicMessage})`,
+      )
+    }
   }
 }
 
@@ -62,21 +99,7 @@ export async function pollOnce(
     const hintRow = getTargetLeaderboardRow(db, config.clanId)
     const hintPos = hintRow?.pos ?? null
 
-    const fetchClanHtml =
-      dependencies.fetchClanHtml ??
-      ((url: string) =>
-        fetchText(url, config, {
-          accept: 'text/html,application/xhtml+xml',
-          referer: 'https://warthunder.com/en/community/clansleaderboard/',
-        }))
-
-    const html = await fetchClanHtml(config.clanUrl)
-    const clanPage = parseClanPage(html, config.clanUrl)
-    if (clanPage.clanName !== config.clanName) {
-      throw new Error(
-        `Clan page name mismatch: expected "${config.clanName}", got "${clanPage.clanName}".`,
-      )
-    }
+    const { clanPage, source } = await resolveClanPage(config, dependencies)
 
     const realFetchPage = dependencies.fetchPage ?? createRealPageFetcher(config)
     const pageCache = new Map<number, LeaderboardRow[]>()
@@ -120,13 +143,30 @@ export async function pollOnce(
       targetRow,
       nearbyRows: nearby.rows,
       pagesFetched: nearby.pagesFetched,
+      source,
     })
+
+    // When pending opponent transactions accumulate, run a wider automatic
+    // backfill scan instead of waiting for the manual resolve-opponents command.
+    let resolvedPending = [...result.resolvedPending]
+    let pendingCount = result.pendingCount
+    if (pendingCount >= config.autoResolvePendingThreshold) {
+      const auto = await resolvePendingOpponents(db, config, {
+        radiusPages: config.resolveRadiusPages,
+        maxPages: config.autoResolveMaxPages,
+        fetchPage,
+        now,
+        appendEvents: () => {},
+      })
+      resolvedPending = [...resolvedPending, ...auto.resolved]
+      pendingCount = auto.remainingPending
+    }
 
     const records: unknown[] = []
     for (const event of result.events) {
       records.push(serializeRecordedEvent(event))
     }
-    for (const pending of result.resolvedPending) {
+    for (const pending of resolvedPending) {
       const record = serializePendingResolution(pending)
       if (record !== null) {
         records.push(record)
@@ -138,7 +178,7 @@ export async function pollOnce(
       appendJsonl(config.eventsPath, records)
     }
 
-    return result
+    return { ...result, resolvedPending, pendingCount }
   } catch (error) {
     const finishedAt = now().toISOString()
     const message = error instanceof Error ? error.message : String(error)

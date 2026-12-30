@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type {
+  SqbBattleRow,
   SqbEventMemberRow,
   SqbEventRow,
   TransactionResolutionFields,
@@ -48,6 +49,27 @@ export interface EventMemberJson {
   participated: boolean
 }
 
+export interface SqbBattleJson {
+  battle_id: number
+  battle_index: number
+  detected_at: string
+  observed_from: string | null
+  observed_to: string
+  source: string
+  provenance: string
+  confidence: string
+  result: string | null
+  rating_before: number | null
+  rating_after: number | null
+  rating_delta: number | null
+  opponent_clan_id: string | null
+  opponent_name: string | null
+  opponent_tag: string | null
+  opponent_resolution: string | null
+  replay_session_id: string | null
+  submission_status: string | null
+}
+
 export interface SqbEventJson {
   type: 'sqb_event'
   event_id: number
@@ -70,6 +92,10 @@ export interface SqbEventJson {
   matched_opponent_count: number
   clan_observation_count: number
   leaderboard_observation_count: number
+  provenance: string
+  source: string
+  confidence: string
+  battles: SqbBattleJson[]
   transactions: EventTransactionJson[]
   members: EventMemberJson[]
 }
@@ -134,7 +160,32 @@ function memberJson(row: SqbEventMemberRow): EventMemberJson {
   }
 }
 
-function eventJson(event: SqbEventRow): Omit<SqbEventJson, 'transactions' | 'members'> {
+function battleJson(row: SqbBattleRow): SqbBattleJson {
+  return {
+    battle_id: row.id,
+    battle_index: row.battle_index,
+    detected_at: row.detected_at,
+    observed_from: row.observed_from,
+    observed_to: row.observed_to,
+    source: row.source,
+    provenance: row.provenance,
+    confidence: row.confidence,
+    result: row.result,
+    rating_before: row.rating_before,
+    rating_after: row.rating_after,
+    rating_delta: row.rating_delta,
+    opponent_clan_id: row.opponent_clan_id,
+    opponent_name: row.opponent_name,
+    opponent_tag: row.opponent_tag,
+    opponent_resolution: row.opponent_resolution,
+    replay_session_id: row.replay_session_id,
+    submission_status: row.submission_status,
+  }
+}
+
+function eventJson(
+  event: SqbEventRow,
+): Omit<SqbEventJson, 'battles' | 'transactions' | 'members'> {
   return {
     type: 'sqb_event',
     event_id: event.id,
@@ -157,12 +208,16 @@ function eventJson(event: SqbEventRow): Omit<SqbEventJson, 'transactions' | 'mem
     matched_opponent_count: event.matched_opponent_count,
     clan_observation_count: event.clan_observation_count,
     leaderboard_observation_count: event.leaderboard_observation_count,
+    provenance: event.provenance,
+    source: event.source,
+    confidence: event.confidence,
   }
 }
 
 export function serializeRecordedEvent(record: RecordedEvent): SqbEventJson {
   return {
     ...eventJson(record.event),
+    battles: record.battles.map(battleJson),
     transactions: record.transactions.map(transactionJson),
     members: record.members.map(memberJson),
   }

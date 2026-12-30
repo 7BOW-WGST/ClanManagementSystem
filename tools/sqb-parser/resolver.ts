@@ -13,7 +13,7 @@ import {
   rowsContainingTransaction,
   type LeaderboardRow,
 } from './leaderboard'
-import { createRealPageFetcher } from './poller'
+import { createRealPageFetcher } from './page-fetch'
 import type { ResolvedPendingNotice } from './records'
 import {
   resolveObservationPendingTransactionScan,

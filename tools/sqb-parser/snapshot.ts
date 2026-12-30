@@ -48,6 +48,7 @@ export interface SnapshotInput {
   targetRow: LeaderboardRow
   nearbyRows: LeaderboardRow[]
   pagesFetched: number
+  source?: 'thunderapi' | 'public'
 }
 
 export interface SnapshotResult {
@@ -154,6 +155,7 @@ function memberSnapshots(rows: ReadonlyMap<string, MemberStateRow>): Map<string,
   for (const row of rows.values()) {
     map.set(row.username, {
       username: row.username,
+      uid: row.uid,
       personalClanRating: row.personal_clan_rating,
       squadronRole: row.squadron_role,
       squadronJoinedAt: row.squadron_joined_at,
@@ -174,13 +176,14 @@ function insertPollRun(
     pagesFetched: number
     eventsRecorded: number
     pendingTransactions?: number
+    source?: string | null
   },
 ): number {
   const result = db.run(
     `INSERT INTO poll_runs (
        started_at, finished_at, ok, error, clan_rating, leaderboard_pos,
-       pages_fetched, events_recorded, pending_transactions
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       pages_fetched, events_recorded, pending_transactions, source
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.startedAt,
       input.finishedAt,
@@ -191,6 +194,7 @@ function insertPollRun(
       input.pagesFetched,
       input.eventsRecorded,
       input.pendingTransactions ?? 0,
+      input.source ?? null,
     ],
   )
   return Number(result.lastInsertRowid)
@@ -249,6 +253,7 @@ function updateMemberState(
   currentMembers: readonly MemberSnapshot[],
   previousMembers: ReadonlyMap<string, MemberSnapshot>,
   capturedAt: string,
+  source: string,
 ): void {
   const currentUsernames = new Set(currentMembers.map((member) => member.username))
   for (const username of previousMembers.keys()) {
@@ -259,19 +264,23 @@ function updateMemberState(
   for (const member of currentMembers) {
     db.run(
       `INSERT INTO member_state (
-         username, personal_clan_rating, squadron_role, squadron_joined_at,
-         first_seen_at, last_seen_at
-       ) VALUES (?, ?, ?, ?, ?, ?)
+         username, uid, personal_clan_rating, squadron_role, squadron_joined_at,
+         source, first_seen_at, last_seen_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(username) DO UPDATE SET
+         uid = excluded.uid,
          personal_clan_rating = excluded.personal_clan_rating,
          squadron_role = excluded.squadron_role,
          squadron_joined_at = excluded.squadron_joined_at,
+         source = excluded.source,
          last_seen_at = excluded.last_seen_at`,
       [
         member.username,
+        member.uid ?? null,
         member.personalClanRating,
         member.squadronRole,
         member.squadronJoinedAt,
+        source,
         capturedAt,
         capturedAt,
       ],
@@ -283,15 +292,17 @@ function upsertClanPageState(
   db: Database,
   clanId: string,
   rating: number,
+  source: string,
   capturedAt: string,
 ): void {
   db.run(
-    `INSERT INTO clan_page_state (clan_id, rating, last_seen_at)
-     VALUES (?, ?, ?)
+    `INSERT INTO clan_page_state (clan_id, rating, source, last_seen_at)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT(clan_id) DO UPDATE SET
        rating = excluded.rating,
+       source = excluded.source,
        last_seen_at = excluded.last_seen_at`,
-    [clanId, rating, capturedAt],
+    [clanId, rating, source, capturedAt],
   )
 }
 
@@ -315,17 +326,19 @@ function insertClanObservation(
     ratingBefore: number
     ratingAfter: number
     memberChanges: readonly MemberChange[]
+    source: string
   },
 ): number {
   const result = db.run(
     `INSERT INTO clan_observations (
-       observed_at, rating_before, rating_after, rating_delta
-     ) VALUES (?, ?, ?, ?)`,
+       observed_at, rating_before, rating_after, rating_delta, source
+     ) VALUES (?, ?, ?, ?, ?)`,
     [
       input.observedAt,
       input.ratingBefore,
       input.ratingAfter,
       input.ratingAfter - input.ratingBefore,
+      input.source,
     ],
   )
   const observationId = Number(result.lastInsertRowid)
@@ -501,8 +514,10 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
     currentRowsByClan.set(input.targetRow.clan_id, input.targetRow)
     const currentRows = [...currentRowsByClan.values()]
 
+    const source = input.source ?? 'public'
     const currentMembers: MemberSnapshot[] = input.clanPage.members.map((member) => ({
       username: member.username,
+      uid: member.uid ?? null,
       personalClanRating: member.personalClanRating,
       squadronRole: member.squadronRole,
       squadronJoinedAt: member.squadronJoinedAt,
@@ -519,15 +534,17 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
         pagesFetched: input.pagesFetched,
         eventsRecorded: 0,
         pendingTransactions: 0,
+        source,
       })
       for (const row of currentRows) {
         upsertLeaderboardRow(db, row, input.capturedAt, pollRunId)
       }
-      updateMemberState(db, currentMembers, previousMembers, input.capturedAt)
+      updateMemberState(db, currentMembers, previousMembers, input.capturedAt, source)
       upsertClanPageState(
         db,
         input.targetRow.clan_id,
         input.clanPage.squadronRating,
+        source,
         input.capturedAt,
       )
       return {
@@ -549,6 +566,8 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
     const previousClanState = getClanPageState(db, input.targetRow.clan_id)
     const previousClanRating = previousClanState?.rating ?? previousTargetRow.rating
     const currentClanRating = input.clanPage.squadronRating
+    const previousSource = previousClanState?.source ?? 'public'
+    const sourceChanged = previousSource !== source
 
     const updatedEventTransactionIds = new Set<number>()
     const updatedObservationTransactionIds = new Set<number>()
@@ -672,39 +691,46 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       }
     }
 
-    const memberChanges = diffMembers(previousMembers, currentMembers)
-    const clanRatingChanged = currentClanRating !== previousClanRating
-    if (memberChanges.length > 0 || clanRatingChanged) {
-      const hasMemberRatingChange = memberChanges.some(
-        (change) => change.is_rating_change,
-      )
-      const rosterOnly =
-        !clanRatingChanged && !hasMemberRatingChange && memberChanges.length > 0
-      if (rosterOnly) {
-        events.push(
-          recordStandaloneRosterChangeEvent(db, {
-            detectedAt: input.capturedAt,
-            previousSnapshotAt,
+    if (!sourceChanged) {
+      const memberChanges = diffMembers(previousMembers, currentMembers)
+      const clanRatingChanged = currentClanRating !== previousClanRating
+      if (memberChanges.length > 0 || clanRatingChanged) {
+        const hasMemberRatingChange = memberChanges.some(
+          (change) => change.is_rating_change,
+        )
+        const rosterOnly =
+          !clanRatingChanged && !hasMemberRatingChange && memberChanges.length > 0
+        if (rosterOnly) {
+          events.push(
+            recordStandaloneRosterChangeEvent(db, {
+              detectedAt: input.capturedAt,
+              previousSnapshotAt,
+              ratingBefore: previousClanRating,
+              ratingAfter: currentClanRating,
+              memberChanges,
+              source,
+            }),
+          )
+        } else {
+          insertClanObservation(db, {
+            observedAt: input.capturedAt,
             ratingBefore: previousClanRating,
             ratingAfter: currentClanRating,
             memberChanges,
-          }),
-        )
-      } else {
-        insertClanObservation(db, {
-          observedAt: input.capturedAt,
-          ratingBefore: previousClanRating,
-          ratingAfter: currentClanRating,
-          memberChanges,
-        })
+            source,
+          })
+        }
       }
     }
 
-    updateMemberState(db, currentMembers, previousMembers, input.capturedAt)
+    // A source switch updates the clan/member baseline without diffing metrics:
+    // public integers and ThunderAPI decimals are not comparable.
+    updateMemberState(db, currentMembers, previousMembers, input.capturedAt, source)
     upsertClanPageState(
       db,
       input.targetRow.clan_id,
       currentClanRating,
+      source,
       input.capturedAt,
     )
 
@@ -743,6 +769,7 @@ export function recordSnapshot(db: Database, input: SnapshotInput): SnapshotResu
       pagesFetched: input.pagesFetched,
       eventsRecorded: events.length,
       pendingTransactions: pendingCount,
+      source,
     })
 
     for (const row of currentRows) {

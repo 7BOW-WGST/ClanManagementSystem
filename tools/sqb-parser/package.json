@@ -7,6 +7,7 @@
     "monitor": "bun run monitor.ts",
     "status": "bun run status.ts",
     "resolve-opponents": "bun run resolve-opponents.ts",
+    "panel-stub": "bun run panel-stub.ts",
     "typecheck": "bun x tsc --noEmit",
     "test": "bun test"
   },

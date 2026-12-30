@@ -1,4 +1,5 @@
 export interface SqBParsedMember {
+  uid?: string
   username: string
   squadronRole: string | null
   squadronJoinedAt: string
