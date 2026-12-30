@@ -116,6 +116,35 @@ function retryableStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504
 }
 
+function retryAfterMs(response: Response): number | null {
+  const raw = response.headers.get('retry-after')
+  if (raw === null || raw.trim() === '') {
+    return null
+  }
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(120_000, Math.ceil(seconds * 1000))
+  }
+  const parsedDate = Date.parse(raw)
+  if (Number.isFinite(parsedDate)) {
+    return Math.min(120_000, Math.max(0, parsedDate - Date.now()))
+  }
+  return null
+}
+
+function retryDelayMs(status: number | null, attempt: number, response?: Response): number {
+  if (status === 429) {
+    const headerMs = response === undefined ? null : retryAfterMs(response)
+    if (headerMs !== null) {
+      return Math.max(1_000, headerMs)
+    }
+    // Shared clan bucket is 30/min by default; wait long enough for the
+    // rolling window to free up instead of burning retries immediately.
+    return Math.min(120_000, 5_000 * 2 ** attempt)
+  }
+  return Math.min(30_000, 1_000 * 2 ** attempt)
+}
+
 function buildLogsUrl(
   config: LogsConfig,
   clanId: string,
@@ -164,7 +193,7 @@ export async function fetchLogsPage(
       if (attempt >= config.requestRetries) {
         throw lastError
       }
-      await sleep(Math.min(10_000, 500 * 2 ** attempt))
+      await sleep(retryDelayMs(null, attempt))
       continue
     }
 
@@ -173,7 +202,7 @@ export async function fetchLogsPage(
       const message = `ThunderAPI logs ${response.status} ${response.statusText}${body === '' ? '' : `: ${body.slice(0, 200)}`}`
       lastError = new ThunderApiError(message, response.status)
       if (retryableStatus(response.status) && attempt < config.requestRetries) {
-        await sleep(Math.min(10_000, 500 * 2 ** attempt))
+        await sleep(retryDelayMs(response.status, attempt, response))
         continue
       }
       throw lastError
@@ -192,7 +221,7 @@ export async function fetchLogsPage(
       if (attempt >= config.requestRetries) {
         throw lastError
       }
-      await sleep(Math.min(10_000, 500 * 2 ** attempt))
+      await sleep(retryDelayMs(null, attempt))
     }
   }
 

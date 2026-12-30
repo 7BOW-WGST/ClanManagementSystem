@@ -125,7 +125,7 @@ export async function loadConfig(overrides: LogsConfigOverrides = {}): Promise<L
     maxPagesPerClan: integerInRange('WTL_MAX_PAGES_PER_CLAN', 100, 1, 2000),
     requestTimeoutMs: integerInRange('WTL_REQUEST_TIMEOUT_MS', 15_000, 1_000, 120_000),
     requestRetries: integerInRange('WTL_REQUEST_RETRIES', 3, 0, 8),
-    requestDelayMs: integerInRange('WTL_REQUEST_DELAY_MS', 500, 0, 30_000),
+    requestDelayMs: integerInRange('WTL_REQUEST_DELAY_MS', 2_000, 0, 30_000),
     dbPath: overrides.dbPath ?? localPath(process.env.WTL_DB_PATH, './cache/warthunder-logs.sqlite'),
     snapshotPath:
       overrides.snapshotPath ??

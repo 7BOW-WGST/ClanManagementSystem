@@ -207,9 +207,50 @@ describe('fetchLogsPage', () => {
       caught = error
     }
     expect(attempts).toBe(3)
-    expect(sleeps).toEqual([500, 1000])
+    expect(sleeps).toEqual([5_000, 10_000])
     expect(caught).toBeInstanceOf(ThunderApiError)
     expect((caught as ThunderApiError).status).toBe(503)
+  })
+
+  test('honors Retry-After on 429 and uses longer 429 backoff by default', async () => {
+    const config = testConfig({ requestRetries: 1 })
+    let attempts = 0
+    const sleeps: number[] = []
+    const limited = async (): Promise<Response> => {
+      attempts += 1
+      if (attempts === 1) {
+        return new Response('rate limited', {
+          status: 429,
+          headers: { 'Retry-After': '7' },
+        })
+      }
+      return new Response(JSON.stringify({ last_log: 'ok', logs: [] }), { status: 200 })
+    }
+    const page = await fetchLogsPage(config, '1039903', null, null, {
+      fetchImpl: limited,
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      },
+    })
+    expect(page.lastLog).toBe('ok')
+    expect(sleeps).toEqual([7_000])
+
+    const noHeaderSleeps: number[] = []
+    let noHeaderAttempts = 0
+    const limitedNoHeader = async (): Promise<Response> => {
+      noHeaderAttempts += 1
+      return new Response('rate limited', { status: 429 })
+    }
+    await expect(
+      fetchLogsPage(testConfig({ requestRetries: 1 }), '1039903', null, null, {
+        fetchImpl: limitedNoHeader,
+        sleep: async (ms) => {
+          noHeaderSleeps.push(ms)
+        },
+      }),
+    ).rejects.toBeInstanceOf(ThunderApiError)
+    expect(noHeaderAttempts).toBe(2)
+    expect(noHeaderSleeps).toEqual([5_000])
   })
 
   test('does not retry HTTP 500 because harvest reduces the page size instead', async () => {

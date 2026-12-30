@@ -310,7 +310,40 @@ describe('harvestLogs', () => {
     }
   })
 
-  test('stops on repeated mark or short page limits', async () => {
+  test('continues past a short page while last_log advances', async () => {
+    const db = openLogsDatabase(':memory:')
+    try {
+      const result = await harvestLogs(db, testConfig({ pageLimit: 50 }), {
+        now: () => new Date('2026-12-30T12:00:00.000Z'),
+        fetchPage: async (target, _token, fromEntry): Promise<ThunderLogsPage> => {
+          if (target.code !== '7BOW') {
+            return { lastLog: 'other', logs: [log(1, 4, 'Squadron info changed')] }
+          }
+          if (fromEntry === null) {
+            // Short page (1 of 50) because ThunderAPI dropped an unknown action;
+            // older history still exists.
+            return { lastLog: 'mark-1', logs: [log(20, 1, 'Accept membership request')] }
+          }
+          if (fromEntry === 'mark-1') {
+            return {
+              lastLog: null,
+              logs: [log(10, 2, 'Role change', { roleChange: { old: 'Private', new: 'Officer' } })],
+            }
+          }
+          return { lastLog: null, logs: [] }
+        },
+      })
+      const bown = result.snapshot.meta.squadrons.find((item) => item.code === '7BOW')
+      expect(bown?.logs_fetched).toBe(2)
+      expect(bown?.pages_fetched).toBe(2)
+      expect(bown?.stop_reason).toBe('no_mark')
+      expect(bown?.action_counts).toMatchObject({ member_accepted: 1, role_changed: 1 })
+    } finally {
+      db.close()
+    }
+  })
+
+  test('stops on repeated mark and respects page cap', async () => {
     const db = openLogsDatabase(':memory:')
     try {
       const result = await harvestLogs(db, testConfig({ pageLimit: 2 }), {
@@ -328,7 +361,7 @@ describe('harvestLogs', () => {
       const bown = result.snapshot.meta.squadrons.find((item) => item.code === '7BOW')
       expect(bown?.stop_reason).toBe('repeated_mark')
       const others = result.snapshot.meta.squadrons.filter((item) => item.code !== '7BOW')
-      expect(others.every((item) => item.stop_reason === 'short_page')).toBe(true)
+      expect(others.every((item) => item.stop_reason === 'repeated_mark')).toBe(true)
       const run = loadLatestHarvestRun(db)
       expect(run?.id).toBe(result.runId)
       expect(result.snapshot.meta.squadrons.filter((item) => item.code !== '7BOW').every((item) => item.fetch_status === 'ok')).toBe(true)
@@ -340,6 +373,12 @@ describe('harvestLogs', () => {
         },
       })
       expect(calls.every((call) => call.fromEntry === null)).toBe(true)
+      const capped = db
+        .query<{ stop_reason: string; fetch_status: string }, []>(
+          "SELECT stop_reason, fetch_status FROM clan_fetch_runs WHERE harvest_run_id = (SELECT MAX(id) FROM harvest_runs) AND code = '7BOW'",
+        )
+        .get()
+      expect(capped).toEqual({ stop_reason: 'page_cap', fetch_status: 'partial' })
     } finally {
       db.close()
     }

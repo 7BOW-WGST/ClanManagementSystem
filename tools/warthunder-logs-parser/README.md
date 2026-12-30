@@ -43,9 +43,14 @@ WTL_THUNDERAPI_TOKEN=
   available from that mark (including the end of history and short histories such as 7BOWs/7BOWr).
   The harvester adapts by halving the page size and retrying the same page; a persistent `500`
   at page size `1` is treated as end of available history with a warning.
-- `429` and transient `502`/`503`/`504` responses are retried with backoff.
-- Stops on empty page, missing/repeated mark, short page, page cap
-  (`WTL_MAX_PAGES_PER_CLAN`), or tail error. One squadron failing does not abort the others.
+- A short page is **not** treated as end-of-history: ThunderAPI drops upstream entries with
+  unknown action types, so a `limit=50` page can legitimately contain fewer entries while older
+  logs still exist. Pagination continues while `last_log` advances.
+- `429` responses are retried with longer backoff and respect `Retry-After`; transient
+  `502`/`503`/`504` responses are retried with backoff. Default request pacing is 2 s to stay
+  under the shared 30/minute clan rate limit during full-history backfills.
+- Stops on empty page, missing/repeated mark, page cap (`WTL_MAX_PAGES_PER_CLAN`), or tail
+  error. One squadron failing does not abort the others.
 - Logs are stored with synthetic fingerprints plus a duplicate index, because ThunderAPI log
   entries have no unique ID. Identical entries are preserved and remain stable across runs.
 
@@ -88,6 +93,6 @@ Options: `--db <path>` overrides `cache/warthunder-logs.sqlite`; `--snapshot <pa
 
 See `.env.example`: `WTL_THUNDERAPI_URL`, per-squadron tokens, `WTL_PAGE_LIMIT` (max 50),
 `WTL_MAX_PAGES_PER_CLAN`, `WTL_REQUEST_TIMEOUT_MS`, `WTL_REQUEST_RETRIES`,
-`WTL_REQUEST_DELAY_MS`, `WTL_DB_PATH`, `WTL_SNAPSHOT_PATH`, `WTL_USER_AGENT`.
+`WTL_REQUEST_DELAY_MS` (default `2000`), `WTL_DB_PATH`, `WTL_SNAPSHOT_PATH`, `WTL_USER_AGENT`.
 
 The data browser exposes the cache at `/warthunder/logs`.

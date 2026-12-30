@@ -615,9 +615,13 @@ members, and role changes.
 - **Pagination:** pages newest → oldest using `last_log` as `fromEntry`. ThunderAPI returns
   HTTP `500` when the requested page size exceeds available logs from that mark (including
   short histories and end-of-history), so the harvester halves the page size and retries the
-  same page; persistent `500` at page size `1` ends history with a warning. `429` and transient
-  `502`/`503`/`504` are retried with backoff. Stops on empty page, missing/repeated mark,
-  short page, page cap, or tail error; one squadron failing does not abort the others.
+  same page; persistent `500` at page size `1` ends history with a warning. A short page is
+  not treated as end-of-history because ThunderAPI drops upstream log entries with unknown
+  action types; pagination continues while `last_log` advances. `429` retries use longer
+  backoff and honor `Retry-After`; transient `502`/`503`/`504` are retried with backoff.
+  Default request delay is 2 s to stay under the shared 30/minute clan rate limit during full
+  backfills. Stops on empty page, missing/repeated mark, page cap, or tail error; one squadron
+  failing does not abort the others.
 - **Normalization:**
   - action `0` Kick user/Leave → `member_left` when no admin or admin equals affected,
     otherwise `member_kicked`

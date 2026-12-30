@@ -198,30 +198,38 @@ async function fetchClan(
     pageNumber += 1
     pagesFetched += 1
     limitOneRetries = 0
-    rawLogs.push(...page.logs)
-    if (pageNumber === 1) {
-      firstMark = page.lastLog
-    }
-    if (page.lastLog !== null) {
-      lastMark = page.lastLog
-    }
 
     if (page.logs.length === 0) {
+      if (pageNumber === 1) {
+        firstMark = page.lastLog
+      }
+      if (page.lastLog !== null) {
+        lastMark = page.lastLog
+      }
       stopReason = 'empty_page'
       break
     }
     if (page.lastLog === null) {
+      rawLogs.push(...page.logs)
       stopReason = 'no_mark'
       break
     }
     if (page.lastLog === fromEntry || seenMarks.has(page.lastLog)) {
+      // Same mark returned again: do not append duplicate page contents.
       stopReason = 'repeated_mark'
       break
     }
-    if (page.logs.length < currentLimit) {
-      stopReason = 'short_page'
-      break
+
+    rawLogs.push(...page.logs)
+    if (pageNumber === 1) {
+      firstMark = page.lastLog
     }
+    lastMark = page.lastLog
+
+    // A page can contain fewer entries than requested while older history
+    // still exists: ThunderAPI drops upstream log entries with unknown action
+    // types, so a short page is not a reliable end-of-history signal. Keep
+    // following last_log until the API reports no more entries.
     if (pageNumber >= config.maxPagesPerClan) {
       fetchStatus = 'partial'
       warning = `Page cap reached (${config.maxPagesPerClan}); older logs were not fetched.`
